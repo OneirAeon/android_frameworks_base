@@ -29,6 +29,7 @@ import android.annotation.NonNull;
 import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.content.res.Configuration;
@@ -41,15 +42,21 @@ import android.graphics.Rect;
 import android.graphics.Region;
 import android.hardware.input.InputManager;
 import android.icu.text.SimpleDateFormat;
+import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.RemoteException;
+import android.os.ServiceManager;
 import android.os.SystemClock;
 import android.os.SystemProperties;
 import android.os.Trace;
 import android.os.UserHandle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.provider.DeviceConfig;
+import android.provider.MediaStore;
 import android.provider.Settings;
+import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.TypedValue;
@@ -73,6 +80,9 @@ import androidx.annotation.DimenRes;
 
 import com.android.internal.config.sysui.SystemUiDeviceConfigFlags;
 import com.android.internal.policy.GestureNavigationSettingsObserver;
+import com.android.internal.statusbar.IStatusBarService;
+import com.android.internal.util.ScreenshotHelper;
+import com.android.internal.util.crdroid.Utils;
 import com.android.systemui.Dependency;
 import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.dagger.qualifiers.Main;
@@ -95,6 +105,7 @@ import com.android.systemui.shared.system.SysUiStatsLog;
 import com.android.systemui.shared.system.TaskStackChangeListener;
 import com.android.systemui.shared.system.TaskStackChangeListeners;
 import com.android.systemui.statusbar.phone.LightBarController;
+import com.android.systemui.statusbar.policy.FlashlightController;
 import com.android.systemui.tuner.TunerService;
 import com.android.systemui.util.Assert;
 import com.android.wm.shell.back.BackAnimation;
@@ -102,6 +113,8 @@ import com.android.wm.shell.desktopmode.DesktopMode;
 import com.android.wm.shell.pip.Pip;
 
 import lineageos.providers.LineageSettings;
+
+import org.lineageos.internal.util.ActionUtils;
 
 import java.io.PrintWriter;
 import java.util.ArrayDeque;
@@ -313,6 +326,20 @@ public class EdgeBackGestureHandler implements PluginListener<NavigationEdgeBack
     private boolean mBlockedGesturalNavigation;
     private boolean mIsBackGestureArrowEnabled;
     private boolean mIsEdgeHapticEnabled;
+    private final Vibrator mVibrator;
+    private ScreenshotHelper mScreenshotHelper;
+
+    private static final int EXTENDED_SWIPE_NONE = 0;
+    private static final int EXTENDED_SWIPE_HORIZONTAL = 1;
+    private static final int EXTENDED_SWIPE_VERTICAL = 2;
+
+    private int mLeftLongSwipeAction;
+    private int mRightLongSwipeAction;
+    private boolean mIsExtendedSwipe;
+    private int mLeftVerticalSwipeAction;
+    private int mRightVerticalSwipeAction;
+    private boolean mImeVisible;
+    private int mPendingExtendedSwipe = EXTENDED_SWIPE_NONE;
     
     private TunerService mTunerService;
 
@@ -323,11 +350,12 @@ public class EdgeBackGestureHandler implements PluginListener<NavigationEdgeBack
                     // Notify FalsingManager that an intentional gesture has occurred.
                     mFalsingManager.isFalseTouch(BACK_GESTURE);
                     // Only inject back keycodes when ahead-of-time back dispatching is disabled.
+                    boolean longSwipeFlag = isLongPress && !mIsExtendedSwipe;
                     if (mBackAnimation == null) {
                         boolean sendDown = sendEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK,
-                                isLongPress ? KeyEvent.FLAG_LONG_SWIPE : 0);
+                                longSwipeFlag ? KeyEvent.FLAG_LONG_SWIPE : 0);
                         boolean sendUp = sendEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK,
-                                isLongPress ? KeyEvent.FLAG_LONG_SWIPE : 0);
+                                longSwipeFlag ? KeyEvent.FLAG_LONG_SWIPE : 0);
                         if (DEBUG_MISSING_GESTURE) {
                             Log.d(DEBUG_MISSING_GESTURE_TAG, "Triggered back: down="
                                     + sendDown + ", up=" + sendUp);
@@ -360,7 +388,7 @@ public class EdgeBackGestureHandler implements PluginListener<NavigationEdgeBack
                 @Override
                 public void setTriggerLongSwipe(boolean triggerLongSwipe) {
                     if (mBackAnimation != null) {
-                        mBackAnimation.setTriggerLongSwipe(triggerLongSwipe);
+                        mBackAnimation.setTriggerLongSwipe(!mIsExtendedSwipe && triggerLongSwipe);
                     }
                 }
             };
@@ -446,6 +474,7 @@ public class EdgeBackGestureHandler implements PluginListener<NavigationEdgeBack
             FeatureFlags featureFlags,
             Provider<LightBarController> lightBarControllerProvider) {
         mContext = context;
+        mVibrator = context.getSystemService(Vibrator.class);
         mDisplayId = context.getDisplayId();
         mMainExecutor = executor;
         mMainHandler = handler;
@@ -556,6 +585,13 @@ public class EdgeBackGestureHandler implements PluginListener<NavigationEdgeBack
             mButtonForcedVisibleCallback.accept(mIsButtonForcedVisible);
         }
         mIsBackGestureAllowed = !mIsButtonForcedVisible;
+
+        mLeftLongSwipeAction = mGestureNavigationSettingsObserver.getLeftLongSwipeAction();
+        mRightLongSwipeAction = mGestureNavigationSettingsObserver.getRightLongSwipeAction();
+        mIsExtendedSwipe = mGestureNavigationSettingsObserver.getIsExtendedSwipe();
+        mLeftVerticalSwipeAction = mGestureNavigationSettingsObserver.getLeftLSwipeAction();
+        mRightVerticalSwipeAction = mGestureNavigationSettingsObserver.getRightLSwipeAction();
+        updateLongSwipeWidth();
 
         final DisplayMetrics dm = res.getDisplayMetrics();
         final float defaultGestureHeight = res.getDimension(
@@ -807,8 +843,22 @@ public class EdgeBackGestureHandler implements PluginListener<NavigationEdgeBack
 
     private void updateLongSwipeWidth() {
         if (mIsEnabled && mEdgeBackPlugin != null) {
-            mEdgeBackPlugin.setLongSwipeEnabled(mIsLongSwipeEnabled);
+            boolean enabled = mIsExtendedSwipe
+                    ? (mLeftLongSwipeAction != 0 || mRightLongSwipeAction != 0)
+                    : mIsLongSwipeEnabled;
+            mEdgeBackPlugin.setLongSwipeEnabled(enabled);
         }
+    }
+
+    private boolean isLongSwipeEnabledForCurrentEdge() {
+        if (mIsExtendedSwipe) {
+            return (mIsOnLeftEdge ? mLeftLongSwipeAction : mRightLongSwipeAction) != 0;
+        }
+        return mIsLongSwipeEnabled;
+    }
+
+    public void setImeVisible(boolean visible) {
+        mImeVisible = visible;
     }
 
     /**
@@ -1028,7 +1078,14 @@ public class EdgeBackGestureHandler implements PluginListener<NavigationEdgeBack
             return withinRange;
         }
 
-        if (mExcludeRegion.contains(x, y)) {
+        boolean hasEdgeCustomAction = mIsExtendedSwipe
+                && ((mIsOnLeftEdge && (mLeftLongSwipeAction != 0 || mLeftVerticalSwipeAction != 0))
+                        || (!mIsOnLeftEdge
+                                && (mRightLongSwipeAction != 0 || mRightVerticalSwipeAction != 0)));
+        boolean isInExcludedRegion = !mImeVisible && hasEdgeCustomAction
+                ? mExcludeRegion.contains(x, y) && y < ((mDisplaySize.y / 4) * 3)
+                : mExcludeRegion.contains(x, y);
+        if (isInExcludedRegion) {
             if (withinRange) {
                 // We don't have the end point for logging purposes.
                 mEndPoint.x = -1;
@@ -1046,6 +1103,7 @@ public class EdgeBackGestureHandler implements PluginListener<NavigationEdgeBack
 
     private void cancelGesture(MotionEvent ev) {
         // Send action cancel to reset all the touch events
+        mPendingExtendedSwipe = EXTENDED_SWIPE_NONE;
         mAllowGesture = false;
         mLogGesture = false;
         mInRejectedExclusion = false;
@@ -1125,8 +1183,10 @@ public class EdgeBackGestureHandler implements PluginListener<NavigationEdgeBack
                     && isWithinTouchRegion((int) ev.getX(), (int) ev.getY())
                     && !isButtonPressFromTrackpad(ev);
             }
+            mPendingExtendedSwipe = EXTENDED_SWIPE_NONE;
             if (mAllowGesture) {
                 mEdgeBackPlugin.setIsLeftPanel(mIsOnLeftEdge);
+                mEdgeBackPlugin.setLongSwipeEnabled(isLongSwipeEnabledForCurrentEdge());
                 mEdgeBackPlugin.setBackArrowVisibility(mIsBackGestureArrowEnabled);
                 mEdgeBackPlugin.setEdgeHapticEnabled(mIsEdgeHapticEnabled);
                 mEdgeBackPlugin.onMotionEvent(ev);
@@ -1221,6 +1281,36 @@ public class EdgeBackGestureHandler implements PluginListener<NavigationEdgeBack
                 }
             }
 
+            if (mAllowGesture && mIsExtendedSwipe) {
+                if (action == MotionEvent.ACTION_MOVE && mThresholdCrossed) {
+                    float deltaX = Math.abs(ev.getX() - mDownPoint.x);
+                    float deltaY = Math.abs(ev.getY() - mDownPoint.y);
+                    int horizAction = mIsOnLeftEdge ? mLeftLongSwipeAction : mRightLongSwipeAction;
+                    int vertAction = mIsOnLeftEdge
+                            ? mLeftVerticalSwipeAction : mRightVerticalSwipeAction;
+                    int newPending = EXTENDED_SWIPE_NONE;
+                    if (horizAction != 0 && deltaX > mDisplaySize.x * 0.5f) {
+                        newPending = EXTENDED_SWIPE_HORIZONTAL;
+                    } else if (vertAction != 0 && deltaY > mDisplaySize.y * 0.25f) {
+                        newPending = EXTENDED_SWIPE_VERTICAL;
+                    }
+                    if (newPending != mPendingExtendedSwipe) {
+                        if (newPending == EXTENDED_SWIPE_VERTICAL && mIsEdgeHapticEnabled) {
+                            vibrateBack(VibrationEffect.EFFECT_TICK);
+                        }
+                        mPendingExtendedSwipe = newPending;
+                    }
+                } else if (action == MotionEvent.ACTION_UP
+                        && mPendingExtendedSwipe != EXTENDED_SWIPE_NONE) {
+                    boolean isVertical = (mPendingExtendedSwipe == EXTENDED_SWIPE_VERTICAL);
+                    mPendingExtendedSwipe = EXTENDED_SWIPE_NONE;
+                    triggerExtendedAction(isVertical);
+                    return;
+                } else if (action == MotionEvent.ACTION_CANCEL) {
+                    mPendingExtendedSwipe = EXTENDED_SWIPE_NONE;
+                }
+            }
+
             if (mAllowGesture) {
                 // forward touch
                 mEdgeBackPlugin.onMotionEvent(ev);
@@ -1262,6 +1352,215 @@ public class EdgeBackGestureHandler implements PluginListener<NavigationEdgeBack
                     /* velocityY = */ velocityY,
                     /* keyAction = */ event.getActionMasked(),
                     /* swipeEdge = */ mIsOnLeftEdge ? BackEvent.EDGE_LEFT : BackEvent.EDGE_RIGHT);
+        }
+    }
+
+    private void vibrateBack(int effectId) {
+        if (mVibrator == null || !mVibrator.hasVibrator()) return;
+        mBackgroundExecutor.execute(() ->
+                mVibrator.vibrate(VibrationEffect.get(effectId, true /* fallback */)));
+    }
+
+    private void prepareForAction() {
+        final long now = SystemClock.uptimeMillis();
+        final MotionEvent ev = MotionEvent.obtain(now, now,
+                MotionEvent.ACTION_CANCEL, 0.0f, 0.0f, 0);
+        cancelGesture(ev);
+        ev.recycle();
+        if (mIsEdgeHapticEnabled) {
+            vibrateBack(VibrationEffect.EFFECT_DOUBLE_CLICK);
+        }
+    }
+
+    private void triggerExtendedAction(boolean isVertical) {
+        int action = mIsOnLeftEdge
+                ? (isVertical ? mLeftVerticalSwipeAction : mLeftLongSwipeAction)
+                : (isVertical ? mRightVerticalSwipeAction : mRightLongSwipeAction);
+        if (action == 0) return;
+
+        prepareForAction();
+
+        switch (action) {
+            case 1: // Voice search
+                try {
+                    Intent intent = new Intent(Intent.ACTION_SEARCH_LONG_PRESS);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK
+                            | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    mContext.startActivityAsUser(intent, UserHandle.CURRENT);
+                } catch (Exception e) {
+                    Log.w(TAG, "Failed to launch voice search", e);
+                }
+                break;
+            case 2: // Camera
+                try {
+                    Intent intent = new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE);
+                    intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                            | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    mContext.startActivityAsUser(intent, UserHandle.CURRENT);
+                } catch (Exception e) {
+                    Log.w(TAG, "Failed to launch camera", e);
+                }
+                break;
+            case 3: // Flashlight
+                FlashlightController fc = Dependency.get(FlashlightController.class);
+                if (fc != null && fc.isAvailable()) {
+                    fc.setFlashlight(!fc.isEnabled());
+                }
+                break;
+            case 4: // Application
+                launchCustomApp(mContext, mIsOnLeftEdge, isVertical);
+                break;
+            case 5: // Volume panel
+                AudioManager am = mContext.getSystemService(AudioManager.class);
+                if (am != null) {
+                    am.adjustVolume(AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI);
+                }
+                break;
+            case 6: // Screen off
+                Utils.switchScreenOff(mContext);
+                break;
+            case 7: // Screenshot
+                takeExtendedScreenshot(WindowManager.TAKE_SCREENSHOT_FULLSCREEN);
+                break;
+            case 8: // Notification panel
+                try {
+                    IStatusBarService sbs = IStatusBarService.Stub.asInterface(
+                            ServiceManager.getService(Context.STATUS_BAR_SERVICE));
+                    if (sbs != null) sbs.togglePanel();
+                } catch (RemoteException e) {
+                    Log.w(TAG, "Failed to toggle notification panel", e);
+                }
+                break;
+            case 9: // QS panel
+                try {
+                    IStatusBarService sbs = IStatusBarService.Stub.asInterface(
+                            ServiceManager.getService(Context.STATUS_BAR_SERVICE));
+                    if (sbs != null) sbs.expandSettingsPanel(null);
+                } catch (RemoteException e) {
+                    Log.w(TAG, "Failed to expand QS panel", e);
+                }
+                break;
+            case 10: // Clear notifications
+                try {
+                    IStatusBarService sbs = IStatusBarService.Stub.asInterface(
+                            ServiceManager.getService(Context.STATUS_BAR_SERVICE));
+                    if (sbs != null) sbs.onClearAllNotifications(ActivityManager.getCurrentUser());
+                } catch (RemoteException e) {
+                    Log.w(TAG, "Failed to clear notifications", e);
+                }
+                break;
+            case 11: // Ringer modes
+                toggleRingerModes();
+                break;
+            case 12: // Kill foreground app
+                ActionUtils.killForegroundApp(mContext, ActivityManager.getCurrentUser());
+                break;
+            case 13: // Switch recent app
+                ActionUtils.switchToLastApp(mContext, ActivityManager.getCurrentUser());
+                break;
+            case 14: // Power menu
+                try {
+                    mWindowManagerService.showGlobalActions();
+                } catch (RemoteException e) {
+                    Log.w(TAG, "Failed to show power menu", e);
+                }
+                break;
+            case 15: // Partial screenshot
+                takeExtendedScreenshot(WindowManager.TAKE_SCREENSHOT_SELECTED_REGION);
+                break;
+            case 16: // Recents
+                sendCustomKeycode(KeyEvent.KEYCODE_APP_SWITCH);
+                break;
+            case 17: // Go forward
+                sendCustomKeycode(KeyEvent.KEYCODE_FORWARD);
+                break;
+            case 18: // Menu
+                sendCustomKeycode(KeyEvent.KEYCODE_MENU);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void takeExtendedScreenshot(int screenshotType) {
+        if (mScreenshotHelper == null) {
+            mScreenshotHelper = new ScreenshotHelper(mContext);
+        }
+        mMainHandler.postDelayed(() -> mScreenshotHelper.takeScreenshot(
+                screenshotType,
+                WindowManager.ScreenshotSource.SCREENSHOT_OTHER,
+                mMainHandler,
+                null), 100);
+    }
+
+    private void toggleRingerModes() {
+        AudioManager am = mContext.getSystemService(AudioManager.class);
+        if (am == null) return;
+        boolean hasVibrator = mVibrator != null && mVibrator.hasVibrator();
+        switch (am.getRingerMode()) {
+            case AudioManager.RINGER_MODE_NORMAL:
+                am.setRingerMode(hasVibrator
+                        ? AudioManager.RINGER_MODE_VIBRATE
+                        : AudioManager.RINGER_MODE_SILENT);
+                break;
+            case AudioManager.RINGER_MODE_VIBRATE:
+                am.setRingerMode(AudioManager.RINGER_MODE_SILENT);
+                break;
+            case AudioManager.RINGER_MODE_SILENT:
+            default:
+                am.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
+                break;
+        }
+    }
+
+    private void sendCustomKeycode(int keycode) {
+        long when = SystemClock.uptimeMillis();
+        final KeyEvent evDown = new KeyEvent(when, when, KeyEvent.ACTION_DOWN, keycode, 0,
+                0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                KeyEvent.FLAG_FROM_SYSTEM | KeyEvent.FLAG_VIRTUAL_HARD_KEY,
+                InputDevice.SOURCE_KEYBOARD);
+        final KeyEvent evUp = KeyEvent.changeAction(evDown, KeyEvent.ACTION_UP);
+        mMainHandler.post(() -> mInputManager.injectInputEvent(
+                evDown, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC));
+        mMainHandler.postDelayed(() -> mInputManager.injectInputEvent(
+                evUp, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC), 20);
+    }
+
+    private void launchCustomApp(Context context, boolean leftEdgeApp, boolean isVerticalSwipe) {
+        String packageName = Settings.System.getStringForUser(context.getContentResolver(),
+                leftEdgeApp
+                        ? (isVerticalSwipe
+                                ? Settings.System.LEFT_VERTICAL_BACK_SWIPE_APP_ACTION
+                                : Settings.System.LEFT_LONG_BACK_SWIPE_APP_ACTION)
+                        : (isVerticalSwipe
+                                ? Settings.System.RIGHT_VERTICAL_BACK_SWIPE_APP_ACTION
+                                : Settings.System.RIGHT_LONG_BACK_SWIPE_APP_ACTION),
+                UserHandle.USER_CURRENT);
+        if (TextUtils.isEmpty(packageName)) return;
+        String activity = Settings.System.getStringForUser(context.getContentResolver(),
+                leftEdgeApp
+                        ? (isVerticalSwipe
+                                ? Settings.System.LEFT_VERTICAL_BACK_SWIPE_APP_ACTIVITY_ACTION
+                                : Settings.System.LEFT_LONG_BACK_SWIPE_APP_ACTIVITY_ACTION)
+                        : (isVerticalSwipe
+                                ? Settings.System.RIGHT_VERTICAL_BACK_SWIPE_APP_ACTIVITY_ACTION
+                                : Settings.System.RIGHT_LONG_BACK_SWIPE_APP_ACTIVITY_ACTION),
+                UserHandle.USER_CURRENT);
+        boolean launchActivity = !TextUtils.isEmpty(activity) && !TextUtils.equals("NONE", activity);
+        try {
+            Intent intent;
+            if (launchActivity) {
+                intent = new Intent(Intent.ACTION_MAIN);
+                intent.setClassName(packageName, activity);
+            } else {
+                intent = context.getPackageManager().getLaunchIntentForPackage(packageName);
+            }
+            if (intent != null) {
+                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                context.startActivityAsUser(intent, UserHandle.CURRENT);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to launch custom swipe app: " + packageName, e);
         }
     }
 
