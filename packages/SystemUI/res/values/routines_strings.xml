@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2025-2026 AxionOS
+
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+
+          http://www.apache.org/licenses/LICENSE-2.0
+
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <!-- Routines -->
+    <string name="ax_routines_notification_channel_name">Routines</string>
+    <string name="ax_routines_toast_executing">Running routine: <xliff:g id="name">%1$s</xliff:g></string>
+    <string name="ax_routines_sms_location_reply">Current location: <xliff:g id="location">%1$s</xliff:g></string>
+    <string name="ax_routines_sms_location_unavailable">Current location unavailable</string>
+    <string name="status_bar_routines">Routines active</string>
+    <string name="quick_settings_routines_label">Routines</string>
+    <string name="quick_settings_routines_off">Off</string>
+    <string name="quick_settings_routines_dialog_title">Run a routine</string>
+    <string name="quick_settings_routines_empty">No routines available. Create one in crDroid Settings.</string>
+    <string name="quick_settings_routines_action_count">%1$d actions</string>
+    <string name="quick_settings_routines_settings">Settings</string>
+    <plurals name="quick_settings_routines_count">
+        <item quantity="zero">No routines</item>
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> routine</item>
+        <item quantity="other"><xliff:g id="count" example="3">%d</xliff:g> routines</item>
+    </plurals>
+</resources>

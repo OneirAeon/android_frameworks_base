@@ -3199,6 +3199,7 @@
   <java-symbol type="string" name="status_bar_tty" />
   <java-symbol type="string" name="status_bar_speakerphone" />
   <java-symbol type="string" name="status_bar_zen" />
+  <java-symbol type="string" name="status_bar_routines" />
   <java-symbol type="string" name="status_bar_mute" />
   <java-symbol type="string" name="status_bar_volume" />
   <java-symbol type="string" name="status_bar_wifi" />

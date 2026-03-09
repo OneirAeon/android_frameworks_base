@@ -47,6 +47,7 @@ import com.android.systemui.media.taptotransfer.MediaTttCommandLineHelper
 import com.android.systemui.media.taptotransfer.receiver.MediaTttChipControllerReceiver
 import com.android.systemui.media.taptotransfer.sender.MediaTttSenderCoordinator
 import com.android.systemui.mediaprojection.taskswitcher.MediaProjectionTaskSwitcherCoreStartable
+import com.android.systemui.routines.ui.RoutinesManager
 import com.android.systemui.settings.MultiUserUtilsModule
 import com.android.systemui.shortcut.ShortcutKeyDispatcher
 import com.android.systemui.smartpixels.SmartPixelsReceiver
@@ -344,4 +345,10 @@ abstract class SystemUICoreStartableModule {
     @IntoMap
     @ClassKey(SmartPixelsReceiver::class)
     abstract fun bindSmartPixelsReceiver(sysui: SmartPixelsReceiver): CoreStartable
+
+    /** Inject into RoutinesManager.  */
+    @Binds
+    @IntoMap
+    @ClassKey(RoutinesManager::class)
+    abstract fun bindRoutinesManager(sysui: RoutinesManager): CoreStartable
 }
