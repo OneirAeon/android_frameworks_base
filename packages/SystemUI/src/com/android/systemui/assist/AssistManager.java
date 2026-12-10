@@ -284,6 +284,10 @@ public class AssistManager {
         if (mActivityManager.getLockTaskModeState() == ActivityManager.LOCK_TASK_MODE_LOCKED) {
             return;
         }
+        if (args != null && args.containsKey("omni.entry_point")) {
+            startVoiceInteractor(args);
+            return;
+        }
         if (shouldOverrideAssist(args)) {
             try {
                 if (mOverviewProxyService.getProxy() == null) {

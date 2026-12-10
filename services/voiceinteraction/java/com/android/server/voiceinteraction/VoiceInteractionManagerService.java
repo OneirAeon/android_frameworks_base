@@ -2031,6 +2031,24 @@ public class VoiceInteractionManagerService extends SystemService {
             if (DEBUG_USER) Slog.d(TAG, "showSessionForActiveService()");
 
             synchronized (this) {
+                final String csKey = mContext.getResources()
+                        .getString(R.string.config_defaultContextualSearchKey);
+                final String csEnabledKey = mContext.getResources()
+                        .getString(R.string.config_defaultContextualSearchEnabled);
+                if (args != null && !csKey.isEmpty() && args.containsKey(csKey)
+                        && args.getBoolean(csEnabledKey, true)) {
+                    final long caller = Binder.clearCallingIdentity();
+                    try {
+                        Intent launchIntent = getContextualSearchIntent(args);
+                        if (launchIntent != null) {
+                            Slog.d(TAG, "showSessionForActiveService: Handed over to contextual search helper.");
+                            return startContextualSearch(launchIntent);
+                        }
+                    } finally {
+                        Binder.restoreCallingIdentity(caller);
+                    }
+                }
+
                 if (mImpl == null) {
                     Slog.w(TAG, "showSessionForActiveService without running voice interaction"
                             + "service");
@@ -2727,7 +2745,7 @@ public class VoiceInteractionManagerService extends SystemService {
             Intent launchIntent = new Intent(CS_INTENT_FILTER);
             launchIntent.setPackage(csPkgName);
             ResolveInfo resolveInfo = mContext.getPackageManager().resolveActivity(
-                    launchIntent, PackageManager.MATCH_FACTORY_ONLY);
+                    launchIntent, 0);
             if (resolveInfo == null) {
                 return null;
             }
