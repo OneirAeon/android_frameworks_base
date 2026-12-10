@@ -49,6 +49,7 @@ import com.android.settingslib.graph.CircleBatteryDrawable;
 import com.android.settingslib.graph.FullCircleBatteryDrawable;
 import com.android.settingslib.graph.RLandscapeBatteryDrawable;
 import com.android.settingslib.graph.LandscapeBatteryDrawable;
+import com.android.settingslib.graph.LandscapeBatteryA16Drawable;
 import com.android.systemui.DualToneHandler;
 import com.android.systemui.battery.unified.BatteryColors;
 import com.android.systemui.battery.unified.BatteryDrawableState;
@@ -73,6 +74,7 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
     protected static final int BATTERY_STYLE_HIDDEN = 5;
     protected static final int BATTERY_STYLE_RLANDSCAPE = 6;
     protected static final int BATTERY_STYLE_LANDSCAPE = 7;
+    protected static final int BATTERY_STYLE_LANDSCAPE_A16 = 8;
 
     @Retention(SOURCE)
     @IntDef({MODE_DEFAULT, MODE_ON, MODE_OFF, MODE_ESTIMATE})
@@ -87,6 +89,7 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
     private final FullCircleBatteryDrawable mFullCircleDrawable;
     private final RLandscapeBatteryDrawable mRLandscapeDrawable;
     private final LandscapeBatteryDrawable mLandscapeDrawable;
+    private final LandscapeBatteryA16Drawable mLandscapeA16Drawable;
     private final ImageView mBatteryIconView;
     private TextView mBatteryPercentView;
 
@@ -141,6 +144,7 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
         mFullCircleDrawable = new FullCircleBatteryDrawable(context, frameColor);
         mRLandscapeDrawable = new RLandscapeBatteryDrawable(context, frameColor);
         mLandscapeDrawable = new LandscapeBatteryDrawable(context, frameColor);
+        mLandscapeA16Drawable = new LandscapeBatteryA16Drawable(context, frameColor);
         atts.recycle();
 
         setupLayoutTransition();
@@ -168,6 +172,8 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
             int batteryWidth = mBatteryStyle == BATTERY_STYLE_CIRCLE || mBatteryStyle == BATTERY_STYLE_DOTTED_CIRCLE
                     || mBatteryStyle == BATTERY_STYLE_FULL_CIRCLE ?
                     getResources().getDimensionPixelSize(R.dimen.status_bar_battery_icon_circle_width) :
+                    mBatteryStyle == BATTERY_STYLE_LANDSCAPE_A16 ?
+                    Math.round(mLandscapeA16Drawable.getDesiredWidth(batteryHeight)) :
                     getResources().getDimensionPixelSize(R.dimen.status_bar_battery_icon_width);
 
             final MarginLayoutParams mlp = new MarginLayoutParams(batteryWidth, batteryHeight);
@@ -305,11 +311,16 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
         mFullCircleDrawable.setCharging(isCharging);
         mRLandscapeDrawable.setCharging(isCharging());
         mLandscapeDrawable.setCharging(isCharging());
+        mLandscapeA16Drawable.setCharging(isCharging);
         mAccessorizedDrawable.setBatteryLevel(level);
         mCircleDrawable.setBatteryLevel(level);
         mFullCircleDrawable.setBatteryLevel(level);
         mRLandscapeDrawable.setBatteryLevel(level);
         mLandscapeDrawable.setBatteryLevel(level);
+        mLandscapeA16Drawable.setBatteryLevel(level);
+        if (isCharging != wasCharging && mBatteryStyle == BATTERY_STYLE_LANDSCAPE_A16) {
+            scaleBatteryMeterViews();
+        }
         updatePercentText();
         if (wasPluggedIn != mPluggedIn) {
             updateShowPercent();
@@ -365,6 +376,10 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
             mFullCircleDrawable.setPowerSaveEnabled(isPowerSave);
             mRLandscapeDrawable.setPowerSaveEnabled(isPowerSave);
             mLandscapeDrawable.setPowerSaveEnabled(isPowerSave);
+            mLandscapeA16Drawable.setPowerSaveEnabled(isPowerSave);
+            if (mBatteryStyle == BATTERY_STYLE_LANDSCAPE_A16) {
+                scaleBatteryMeterViews();
+            }
         } else {
             setBatteryDrawableState(
                     new BatteryDrawableState(
@@ -417,6 +432,10 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
                 );
             } else {
                 mAccessorizedDrawable.setCharging(isCharging());
+                mLandscapeA16Drawable.setCharging(isCharging());
+                if (mBatteryStyle == BATTERY_STYLE_LANDSCAPE_A16) {
+                    scaleBatteryMeterViews();
+                }
             }
             updateContentDescription();
         }
@@ -448,6 +467,7 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
 
     void setDisplayShieldEnabled(boolean displayShieldEnabled) {
         mDisplayShieldEnabled = displayShieldEnabled;
+        mLandscapeA16Drawable.setDisplayShield(mDisplayShieldEnabled && mIsBatteryDefender);
     }
 
     void updatePercentText() {
@@ -609,8 +629,11 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
     }
 
     private void updateShowPercentLegacy() {
+        boolean isA16 = mBatteryStyle == BATTERY_STYLE_LANDSCAPE_A16;
         boolean drawPercentInside = mShowBatteryPercent == 1
-                                    && !isCharging() && !mBatteryStateUnknown;
+                                    && (isA16 || !isCharging())
+                                    && !mBatteryStateUnknown
+                                    && mShowPercentMode != MODE_ON;
         boolean showPercent = mShowBatteryPercent >= 2
                                     || mBatteryStyle == BATTERY_STYLE_TEXT
                                     || mShowPercentMode == MODE_ON;
@@ -622,8 +645,11 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
         mFullCircleDrawable.setShowPercent(drawPercentInside);
         mRLandscapeDrawable.setShowPercent(drawPercentInside);
         mLandscapeDrawable.setShowPercent(drawPercentInside);
+        mLandscapeA16Drawable.setShowPercent(drawPercentInside);
 
-        if (showPercent || (mBatteryPercentCharging && isCharging())
+        boolean showExternalForCharging = mBatteryPercentCharging && isCharging()
+                && !(isA16 && drawPercentInside);
+        if (showPercent || showExternalForCharging
                 || mShowPercentMode == MODE_ESTIMATE) {
             if (mBatteryPercentView == null) {
                 mBatteryPercentView = loadPercentView();
@@ -667,12 +693,21 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
         }
 
         mBatteryStateUnknown = isUnknown;
+        mLandscapeA16Drawable.setUnknownState(isUnknown);
         updateContentDescription();
 
         if (mBatteryStateUnknown) {
-            mBatteryIconView.setImageDrawable(getUnknownStateDrawable());
+            if (mBatteryStyle == BATTERY_STYLE_LANDSCAPE_A16) {
+                mBatteryIconView.setImageDrawable(mLandscapeA16Drawable);
+                scaleBatteryMeterViews();
+            } else {
+                mBatteryIconView.setImageDrawable(getUnknownStateDrawable());
+            }
         } else {
             updateDrawable();
+            if (mBatteryStyle == BATTERY_STYLE_LANDSCAPE_A16) {
+                scaleBatteryMeterViews();
+            }
         }
 
         updateShowPercent();
@@ -720,6 +755,22 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
         res.getValue(R.dimen.status_bar_icon_scale_factor, typedValue, true);
         float iconScaleFactor = typedValue.getFloat();
 
+        boolean displayShield = mDisplayShieldEnabled && mIsBatteryDefender;
+        if (mBatteryStyle == BATTERY_STYLE_LANDSCAPE_A16) {
+            mLandscapeA16Drawable.setDisplayShield(displayShield);
+            float mainBatteryHeight =
+                    res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_height) * iconScaleFactor;
+            float mainBatteryWidth = mLandscapeA16Drawable.getDesiredWidth(mainBatteryHeight);
+            int marginBottom = res.getDimensionPixelSize(R.dimen.battery_margin_bottom);
+            LinearLayout.LayoutParams scaledLayoutParams = new LinearLayout.LayoutParams(
+                    Math.round(mainBatteryWidth),
+                    Math.round(mainBatteryHeight));
+            scaledLayoutParams.setMargins(0, 0, 0, marginBottom);
+            mBatteryIconView.setLayoutParams(scaledLayoutParams);
+            mBatteryIconView.invalidateDrawable(mLandscapeA16Drawable);
+            return;
+        }
+
         int batteryHeight = mBatteryStyle == BATTERY_STYLE_CIRCLE || mBatteryStyle == BATTERY_STYLE_DOTTED_CIRCLE
                 || mBatteryStyle == BATTERY_STYLE_FULL_CIRCLE ?
                 res.getDimensionPixelSize(R.dimen.status_bar_battery_icon_circle_width) :
@@ -735,7 +786,6 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
         float mainBatteryHeight = batteryHeight * iconScaleFactor;
         float mainBatteryWidth = batteryWidth * iconScaleFactor;
 
-        boolean displayShield = mDisplayShieldEnabled && mIsBatteryDefender;
         float fullBatteryIconHeight =
                 BatterySpecs.getFullBatteryHeight(mainBatteryHeight, displayShield);
         float fullBatteryIconWidth =
@@ -777,6 +827,9 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
                 break;
             case BATTERY_STYLE_LANDSCAPE:
                 mBatteryIconView.setImageDrawable(mLandscapeDrawable);
+                break;
+            case BATTERY_STYLE_LANDSCAPE_A16:
+                mBatteryIconView.setImageDrawable(mLandscapeA16Drawable);
                 break;
             case BATTERY_STYLE_FULL_CIRCLE:
                 mBatteryIconView.setImageDrawable(mFullCircleDrawable);
@@ -852,6 +905,7 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
         mFullCircleDrawable.setColors(foregroundColor, backgroundColor, singleToneColor);
         mRLandscapeDrawable.setColors(foregroundColor, backgroundColor, singleToneColor);
         mLandscapeDrawable.setColors(foregroundColor, backgroundColor, singleToneColor);
+        mLandscapeA16Drawable.setColors(foregroundColor, backgroundColor, singleToneColor);
         mTextColor = singleToneColor;
         if (mBatteryPercentView != null) {
             mBatteryPercentView.setTextColor(singleToneColor);
