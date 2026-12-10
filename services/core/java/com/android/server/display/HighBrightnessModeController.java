@@ -35,6 +35,7 @@ import android.view.SurfaceControlHdrLayerInfoListener;
 
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.display.BrightnessSynchronizer;
+import com.android.internal.display.BrightnessUtils;
 import com.android.internal.util.FrameworkStatsLog;
 import com.android.server.display.DisplayDeviceConfig.HighBrightnessModeData;
 import com.android.server.display.DisplayManagerService.Clock;
@@ -67,7 +68,8 @@ class HighBrightnessModeController {
     public interface HdrBrightnessDeviceConfig {
         // maxDesiredHdrSdrRatio will restrict the HDR brightness if the ratio is less than
         // Float.POSITIVE_INFINITY
-        float getHdrBrightnessFromSdr(float sdrBrightness, float maxDesiredHdrSdrRatio);
+        float getHdrBrightnessFromSdr(float sdrBrightness, float maxDesiredHdrSdrRatio,
+                float ratioScaleFactor);
     }
 
     private final float mBrightnessMin;
@@ -78,6 +80,7 @@ class HighBrightnessModeController {
     private final Clock mClock;
     private final Context mContext;
     private final SettingsObserver mSettingsObserver;
+    private final HdrSettingsObserver mHdrSettingsObserver;
     private final Injector mInjector;
 
     private HdrListener mHdrListener;
@@ -102,6 +105,8 @@ class HighBrightnessModeController {
 
     private int mHbmMode = BrightnessInfo.HIGH_BRIGHTNESS_MODE_OFF;
     private boolean mIsHdrLayerPresent = false;
+    private boolean mIsHdrBrightnessEnabled = true;
+    private float mHdrBrightnessBoostLevel = 1.0f;
     // mMaxDesiredHdrSdrRatio should only be applied when there is a valid backlight->nits mapping
     private float mMaxDesiredHdrSdrRatio = DEFAULT_MAX_DESIRED_HDR_SDR_RATIO;
     private boolean mForceHbmChangeCallback = false;
@@ -142,6 +147,7 @@ class HighBrightnessModeController {
         mHbmChangeCallback = hbmChangeCallback;
         mHighBrightnessModeMetadata = hbmMetadata;
         mSettingsObserver = new SettingsObserver(mHandler);
+        mHdrSettingsObserver = new HdrSettingsObserver(mHandler);
         mRecalcRunnable = this::recalculateTimeAllowance;
         mHdrListener = new HdrListener();
 
@@ -185,9 +191,14 @@ class HighBrightnessModeController {
     }
 
     float getHdrBrightnessValue() {
+        if (!mIsHdrBrightnessEnabled) {
+            return mBrightness;
+        }
+        final float ratioScaleFactor =
+                BrightnessUtils.convertGammaToLinear(mHdrBrightnessBoostLevel);
         if (mHdrBrightnessCfg != null) {
             float hdrBrightness = mHdrBrightnessCfg.getHdrBrightnessFromSdr(
-                    mBrightness, mMaxDesiredHdrSdrRatio);
+                    mBrightness, mMaxDesiredHdrSdrRatio, ratioScaleFactor);
             if (hdrBrightness != PowerManager.BRIGHTNESS_INVALID) {
                 return hdrBrightness;
             }
@@ -198,8 +209,9 @@ class HighBrightnessModeController {
         // to normal max, meaning it should not wait to go to 10000 lux (or whatever the transition
         // point happens to be) in order to go full HDR. Likewise, HDR on manual brightness should
         // automatically scale the brightness without forcing the user to adjust to higher values.
-        return MathUtils.map(getCurrentBrightnessMin(), getCurrentBrightnessMax(),
-                mBrightnessMin, mBrightnessMax, mBrightness);
+        float fullHdrBrightness = MathUtils.map(getCurrentBrightnessMin(),
+                getCurrentBrightnessMax(), mBrightnessMin, mBrightnessMax, mBrightness);
+        return MathUtils.lerp(mBrightness, fullHdrBrightness, ratioScaleFactor);
     }
 
     void onAmbientLuxChange(float ambientLux) {
@@ -229,7 +241,7 @@ class HighBrightnessModeController {
         final long runningStartTime = mHighBrightnessModeMetadata.getRunningStartTimeMillis();
         final boolean wasHbmDrainingAvailableTime = runningStartTime != -1;
         final boolean shouldHbmDrainAvailableTime = mBrightness > mHbmData.transitionPoint
-                && !mIsHdrLayerPresent;
+                && !(mIsHdrLayerPresent && mIsHdrBrightnessEnabled);
         if (wasHbmDrainingAvailableTime != shouldHbmDrainAvailableTime) {
             final long currentTime = mClock.uptimeMillis();
             if (shouldHbmDrainAvailableTime) {
@@ -264,6 +276,7 @@ class HighBrightnessModeController {
     void stop() {
         registerHdrListener(null /*displayToken*/);
         mSettingsObserver.stopObserving();
+        mHdrSettingsObserver.stopObserving();
     }
 
     void setHighBrightnessModeMetadata(HighBrightnessModeMetadata hbmInfo) {
@@ -280,8 +293,10 @@ class HighBrightnessModeController {
 
         unregisterHdrListener();
         mSettingsObserver.stopObserving();
+        mHdrSettingsObserver.stopObserving();
         if (deviceSupportsHbm()) {
             registerHdrListener(displayToken);
+            mHdrSettingsObserver.startObserving();
             recalculateTimeAllowance();
             if (!mHbmData.allowInLowPowerMode) {
                 mIsBlockedByLowPowerMode = false;
@@ -317,6 +332,8 @@ class HighBrightnessModeController {
         pw.println("  mIsAutoBrightnessEnabled=" + mIsAutoBrightnessEnabled);
         pw.println("  mIsAutoBrightnessOffByState=" + mIsAutoBrightnessOffByState);
         pw.println("  mIsHdrLayerPresent=" + mIsHdrLayerPresent);
+        pw.println("  mIsHdrBrightnessEnabled=" + mIsHdrBrightnessEnabled);
+        pw.println("  mHdrBrightnessBoostLevel=" + mHdrBrightnessBoostLevel);
         pw.println("  mBrightnessMin=" + mBrightnessMin);
         pw.println("  mBrightnessMax=" + mBrightnessMax);
         pw.println("  remainingTime=" + calculateRemainingTime(mClock.uptimeMillis()));
@@ -364,7 +381,7 @@ class HighBrightnessModeController {
         // the MAX. HDR also needs to work under manual brightness which never adjusts the
         // brightness maximum; so we implement HDR-HBM in a way that doesn't adjust the max.
         // See {@link #getHdrBrightnessValue}.
-        return !mIsHdrLayerPresent
+        return !(mIsHdrLayerPresent && mIsHdrBrightnessEnabled)
                 && (mIsAutoBrightnessEnabled && mIsTimeAvailable && mIsInAllowedAmbientRange
                 && !mIsBlockedByLowPowerMode);
     }
@@ -573,7 +590,7 @@ class HighBrightnessModeController {
     private int calculateHighBrightnessMode() {
         if (!deviceSupportsHbm()) {
             return BrightnessInfo.HIGH_BRIGHTNESS_MODE_OFF;
-        } else if (mIsHdrLayerPresent) {
+        } else if (mIsHdrLayerPresent && mIsHdrBrightnessEnabled) {
             return BrightnessInfo.HIGH_BRIGHTNESS_MODE_HDR;
         } else if (isCurrentlyAllowed()) {
             return BrightnessInfo.HIGH_BRIGHTNESS_MODE_SUNLIGHT;
@@ -684,6 +701,91 @@ class HighBrightnessModeController {
         private boolean isLowPowerMode() {
             return Settings.Global.getInt(
                     mContext.getContentResolver(), Settings.Global.LOW_POWER_MODE, 0) != 0;
+        }
+    }
+
+    private final class HdrSettingsObserver extends ContentObserver {
+        private final Uri mHdrBrightnessEnabledSetting = Settings.Secure.getUriFor(
+                Settings.Secure.HDR_BRIGHTNESS_ENABLED);
+        private final Uri mHdrBrightnessBoostLevelSetting = Settings.Secure.getUriFor(
+                Settings.Secure.HDR_BRIGHTNESS_BOOST_LEVEL);
+        private boolean mStarted;
+
+        HdrSettingsObserver(Handler handler) {
+            super(handler);
+        }
+
+        @Override
+        public void onChange(boolean selfChange, Uri uri) {
+            if (mHdrBrightnessEnabledSetting.equals(uri)) {
+                updateHdrBrightnessEnabled();
+            } else if (mHdrBrightnessBoostLevelSetting.equals(uri)) {
+                updateHdrBrightnessBoostLevel();
+            } else {
+                updateHdrBrightnessEnabled();
+                updateHdrBrightnessBoostLevel();
+            }
+        }
+
+        void startObserving() {
+            if (!mStarted) {
+                mContext.getContentResolver().registerContentObserver(mHdrBrightnessEnabledSetting,
+                        false /*notifyForDescendants*/, this, UserHandle.USER_ALL);
+                mContext.getContentResolver().registerContentObserver(
+                        mHdrBrightnessBoostLevelSetting, false /*notifyForDescendants*/, this,
+                        UserHandle.USER_ALL);
+                mStarted = true;
+                mIsHdrBrightnessEnabled = isHdrBrightnessEnabled();
+                mHdrBrightnessBoostLevel = getHdrBrightnessBoostLevel();
+            }
+        }
+
+        void stopObserving() {
+            mIsHdrBrightnessEnabled = true;
+            mHdrBrightnessBoostLevel = 1.0f;
+            if (mStarted) {
+                mContext.getContentResolver().unregisterContentObserver(this);
+                mStarted = false;
+            }
+        }
+
+        private void updateHdrBrightnessEnabled() {
+            final boolean isEnabled = isHdrBrightnessEnabled();
+            if (isEnabled == mIsHdrBrightnessEnabled) {
+                return;
+            }
+            if (DEBUG) {
+                Slog.d(TAG, "Settings.Secure.HDR_BRIGHTNESS_ENABLED: " + isEnabled);
+            }
+            mIsHdrBrightnessEnabled = isEnabled;
+            mForceHbmChangeCallback = true;
+            recalculateTimeAllowance();
+        }
+
+        private void updateHdrBrightnessBoostLevel() {
+            final float boostLevel = getHdrBrightnessBoostLevel();
+            if (BrightnessSynchronizer.floatEquals(boostLevel, mHdrBrightnessBoostLevel)) {
+                return;
+            }
+            if (DEBUG) {
+                Slog.d(TAG, "Settings.Secure.HDR_BRIGHTNESS_BOOST_LEVEL: " + boostLevel);
+            }
+            mHdrBrightnessBoostLevel = boostLevel;
+            if (mIsHdrLayerPresent && mIsHdrBrightnessEnabled) {
+                mForceHbmChangeCallback = true;
+                updateHbmMode();
+            }
+        }
+
+        private boolean isHdrBrightnessEnabled() {
+            return Settings.Secure.getIntForUser(mContext.getContentResolver(),
+                    Settings.Secure.HDR_BRIGHTNESS_ENABLED, 1, UserHandle.USER_CURRENT) != 0;
+        }
+
+        private float getHdrBrightnessBoostLevel() {
+            final float level = Settings.Secure.getFloatForUser(mContext.getContentResolver(),
+                    Settings.Secure.HDR_BRIGHTNESS_BOOST_LEVEL, 1.0f, UserHandle.USER_CURRENT);
+            return MathUtils.constrain(level, 0.0f, 1.0f);
         }
     }
 

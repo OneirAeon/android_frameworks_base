@@ -1066,6 +1066,19 @@ public class DisplayDeviceConfig {
      * @return the HDR brightness or BRIGHTNESS_INVALID when no mapping exists.
      */
     public float getHdrBrightnessFromSdr(float brightness, float maxDesiredHdrSdrRatio) {
+        return getHdrBrightnessFromSdr(brightness, maxDesiredHdrSdrRatio,
+                /* ratioScaleFactor= */ 1.0f);
+    }
+
+    /**
+     * Calculate the HDR brightness for the specified SDR brightness, scaled by ratioScaleFactor
+     * and restricted by maxDesiredHdrSdrRatio (the ratio between the HDR luminance and SDR
+     * luminance).
+     *
+     * @return the HDR brightness or BRIGHTNESS_INVALID when no mapping exists.
+     */
+    public float getHdrBrightnessFromSdr(float brightness, float maxDesiredHdrSdrRatio,
+            float ratioScaleFactor) {
         if (mSdrToHdrRatioSpline == null) {
             return PowerManager.BRIGHTNESS_INVALID;
         }
@@ -1076,7 +1089,9 @@ public class DisplayDeviceConfig {
             return PowerManager.BRIGHTNESS_INVALID;
         }
 
-        float ratio = Math.min(mSdrToHdrRatioSpline.interpolate(nits), maxDesiredHdrSdrRatio);
+        float rawRatio = mSdrToHdrRatioSpline.interpolate(nits);
+        float scaledRatio = (rawRatio - 1.0f) * ratioScaleFactor + 1.0f;
+        float ratio = Math.min(scaledRatio, maxDesiredHdrSdrRatio);
         float hdrNits = nits * ratio;
         if (mNitsToBacklightSpline == null) {
             return PowerManager.BRIGHTNESS_INVALID;
@@ -1090,6 +1105,8 @@ public class DisplayDeviceConfig {
             Slog.d(TAG, "getHdrBrightnessFromSdr: sdr brightness " + brightness
                     + " backlight " + backlight
                     + " nits " + nits
+                    + " rawRatio " + rawRatio
+                    + " ratioScaleFactor " + ratioScaleFactor
                     + " ratio " + ratio
                     + " hdrNits " + hdrNits
                     + " hdrBacklight " + hdrBacklight

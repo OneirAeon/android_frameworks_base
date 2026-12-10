@@ -13728,6 +13728,20 @@ public final class Settings {
          * @hide
          */
         public static final String V_TO_U_RESTORE_DENYLIST = "v_to_u_restore_denylist";
+
+        /**
+         * Whether enhanced HDR brightness boost is enabled (0 = disabled, 1 = enabled).
+         * @hide
+         */
+        @Readable
+        public static final String HDR_BRIGHTNESS_ENABLED = "hdr_brightness_enabled";
+
+        /**
+         * The HDR brightness boost level in perceptual gamma space [0.0 .. 1.0].
+         * @hide
+         */
+        @Readable
+        public static final String HDR_BRIGHTNESS_BOOST_LEVEL = "hdr_brightness_boost_level";
     }
 
     /**
