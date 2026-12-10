@@ -122,6 +122,7 @@ import android.util.LauncherIcons;
 import android.util.Log;
 import android.util.Slog;
 
+import com.android.internal.R;
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.Immutable;
 import com.android.internal.annotations.VisibleForTesting;
@@ -1558,22 +1559,36 @@ public class ApplicationPackageManager extends PackageManager {
 
     @Override
     public ResolveInfo resolveActivity(Intent intent, ResolveInfoFlags flags) {
-        return resolveActivityAsUser(intent, flags, getUserId());
+        return resolveActivityAsUser(intent, /* resolvedType= */ null, flags, getUserId());
     }
 
     @Override
     public ResolveInfo resolveActivityAsUser(Intent intent, int flags, int userId) {
-        return resolveActivityAsUser(intent, ResolveInfoFlags.of(flags), userId);
+        return resolveActivityAsUser(intent, /* resolvedType= */ null, ResolveInfoFlags.of(flags),
+                userId);
     }
 
     @Override
     public ResolveInfo resolveActivityAsUser(Intent intent, ResolveInfoFlags flags, int userId) {
+        return resolveActivityAsUser(intent, /* resolvedType= */ null, flags, userId);
+    }
+
+    @Override
+    public ResolveInfo resolveActivityAsUser(Intent intent, String resolvedType,
+            int flags, int userId) {
+        return resolveActivityAsUser(intent, resolvedType,
+                ResolveInfoFlags.of(flags), userId);
+    }
+
+    @Override
+    public ResolveInfo resolveActivityAsUser(Intent intent, String resolvedType,
+            ResolveInfoFlags flags, int userId) {
         try {
-            return mPM.resolveIntent(
-                intent,
-                intent.resolveTypeIfNeeded(mContext.getContentResolver()),
-                updateFlagsForComponent(flags.getValue(), userId, intent),
-                userId);
+            return mPM.resolveIntent(intent,
+                    resolvedType == null
+                        ? intent.resolveTypeIfNeeded(mContext.getContentResolver())
+                        : resolvedType,
+                    updateFlagsForComponent(flags.getValue(), userId, intent), userId);
         } catch (RemoteException e) {
             throw e.rethrowFromSystemServer();
         }
@@ -1899,6 +1914,14 @@ public class ApplicationPackageManager extends PackageManager {
     @Override
     public Drawable getDrawable(String packageName, @DrawableRes int resId,
             @Nullable ApplicationInfo appInfo) {
+        return getDrawableInternal(packageName, resId, appInfo, /* isIcon= */ false);
+    }
+
+    /** @hide */
+    @Nullable
+    @Override
+    public Drawable getDrawableInternal(String packageName, @DrawableRes int resId,
+            @Nullable ApplicationInfo appInfo, boolean isIcon) {
         final ResourceName name = new ResourceName(packageName, resId);
         final Drawable cachedIcon = getCachedIcon(name);
         if (cachedIcon != null) {
@@ -1916,7 +1939,10 @@ public class ApplicationPackageManager extends PackageManager {
         if (resId != 0) {
             try {
                 final Resources r = getResourcesForApplication(appInfo);
-                final Drawable dr = r.getDrawable(resId, null);
+                final Drawable dr = isIcon
+                        ? r.getDrawableForDensityCapped(
+                                resId, /* density= */ 0, /* theme= */ null)
+                        : r.getDrawable(resId, null);
                 if (dr != null) {
                     putCachedIcon(name, dr);
                 }
@@ -2956,7 +2982,8 @@ public class ApplicationPackageManager extends PackageManager {
     public void clearApplicationUserData(String packageName,
                                          IPackageDataObserver observer) {
         try {
-            mPM.clearApplicationUserData(packageName, observer, getUserId());
+            mPM.clearApplicationUserData(packageName, observer, getUserId(),
+                    /* restorePregrantedPermissions */ true);
         } catch (RemoteException e) {
             throw e.rethrowFromSystemServer();
         }
@@ -3530,7 +3557,8 @@ public class ApplicationPackageManager extends PackageManager {
             if (itemInfo.isArchived) {
                 dr = getArchivedAppIcon(itemInfo.packageName);
             } else {
-                dr = getDrawable(itemInfo.packageName, itemInfo.icon, appInfo);
+                dr = getDrawableInternal(
+                        itemInfo.packageName, itemInfo.icon, appInfo, /* isIcon = */ true);
             }
         }
         if (dr == null && itemInfo != appInfo && appInfo != null) {

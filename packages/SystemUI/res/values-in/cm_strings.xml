@@ -32,6 +32,7 @@
     <string name="global_action_restart_fastboot_progress">Memulai ulang ke mode fastbootd</string>
     <string name="global_action_current_user">Saat ini</string>
     <string name="global_action_users">Pengguna</string>
+    <string name="status_bar_icons_title">Ikon status bar</string>
     <string name="quick_settings_ambient_display_label">Tampilan ambien</string>
     <string name="accessibility_quick_settings_ambient_display_off">Tampilan ambien mati.</string>
     <string name="accessibility_quick_settings_ambient_display_on">Tampilan ambien hidup.</string>
@@ -67,6 +68,7 @@
     <string name="accessibility_dpad_right">Kursor kanan</string>
     <string name="status_bar_firewall">Firewall</string>
     <string name="screenshot_delete_label">Hapus</string>
+    <string name="screenshot_delete_description">Hapus tangkapan layar</string>
     <string name="screenrecord_delete_label">Hapus</string>
     <string name="screenrecord_delete_description">Rekaman layar dihapus</string>
     <string name="screenrecord_lowquality_label">Kualitas rendah</string>

@@ -47,6 +47,7 @@ import static com.android.server.companion.utils.PermissionsUtils.enforceCallerC
 import static com.android.server.companion.utils.PermissionsUtils.enforceCallerIsSystemOr;
 import static com.android.server.companion.utils.PermissionsUtils.enforceCallerIsSystemOrCanInteractWithUserId;
 import static com.android.server.companion.utils.PermissionsUtils.sanitizeWithCallerChecks;
+import static com.android.server.companion.utils.RolesUtils.NLS_PROFILES;
 
 import static java.util.Objects.requireNonNull;
 import static java.util.concurrent.TimeUnit.DAYS;
@@ -76,10 +77,12 @@ import android.companion.ObservingDevicePresenceRequest;
 import android.companion.datatransfer.PermissionSyncRequest;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManagerInternal;
+import android.content.pm.ResolveInfo;
 import android.content.pm.UserInfo;
 import android.hardware.power.Mode;
 import android.net.MacAddress;
@@ -99,6 +102,7 @@ import android.os.ServiceManager;
 import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.os.UserManager;
+import android.service.notification.NotificationListenerService;
 import android.util.ArraySet;
 import android.util.ExceptionUtils;
 import android.util.Log;
@@ -546,6 +550,27 @@ public class CompanionDeviceManagerService extends SystemService {
         final String packageName = association.getPackageName();
 
         if (changeType == AssociationStore.CHANGE_TYPE_REMOVED) {
+            // Revoke NLS if the last association has been removed for the package
+            Binder.withCleanCallingIdentity(() -> {
+                if (mAssociationStore.getAssociationsForPackage(userId, packageName).isEmpty()) {
+                    if (association.getDeviceProfile() != null
+                        && NLS_PROFILES.contains(association.getDeviceProfile())) {
+                        NotificationManager nm = getContext().getSystemService(
+                                NotificationManager.class);
+                        Intent nlsIntent = new Intent(
+                                NotificationListenerService.SERVICE_INTERFACE);
+                        List<ResolveInfo> matchedServiceList = getContext().getPackageManager()
+                                .queryIntentServicesAsUser(nlsIntent, /* flags */ 0, userId);
+                        for (ResolveInfo service : matchedServiceList) {
+                            if (service.getComponentInfo().getComponentName().getPackageName()
+                                    .equals(packageName)) {
+                                nm.setNotificationListenerAccessGranted(
+                                        service.getComponentInfo().getComponentName(), false, false);
+                            }
+                        }
+                    }
+                }
+            });
             markIdAsPreviouslyUsedForPackage(id, userId, packageName);
         }
 
@@ -709,6 +734,21 @@ public class CompanionDeviceManagerService extends SystemService {
                     + "package=u" + userId + "/" + packageName);
             enforceCallerCanManageAssociationsForPackage(getContext(), userId, packageName,
                     "create associations");
+
+            final int callingUid = Binder.getCallingUid();
+            // Foreground check is bypassed if the caller is system, or it is a self-managed
+            // association, or the caller has the privileged MANAGE_COMPANION_DEVICES permission.
+            if (!(callingUid == SYSTEM_UID
+                    || request.isSelfManaged()
+                    || getContext().checkCallingPermission(MANAGE_COMPANION_DEVICES)
+                            == PERMISSION_GRANTED)) {
+                ActivityManagerInternal amInternal = LocalServices.getService(
+                        ActivityManagerInternal.class);
+                int procState = amInternal.getUidProcessState(callingUid);
+                if (procState != ActivityManager.PROCESS_STATE_TOP) {
+                    throw new SecurityException("Caller must be in foreground to associate");
+                }
+            }
 
             mAssociationRequestsProcessor.processNewAssociationRequest(
                     request, packageName, userId, callback);
@@ -1064,18 +1104,28 @@ public class CompanionDeviceManagerService extends SystemService {
 
         @Override
         public void enablePermissionsSync(int associationId) {
+            if (getCallingUid() != SYSTEM_UID) {
+                throw new SecurityException("Caller must be system UID");
+            }
             getAssociationWithCallerChecks(associationId);
             mSystemDataTransferProcessor.enablePermissionsSync(associationId);
         }
 
         @Override
         public void disablePermissionsSync(int associationId) {
+            if (getCallingUid() != SYSTEM_UID) {
+                throw new SecurityException("Caller must be system UID");
+            }
             getAssociationWithCallerChecks(associationId);
             mSystemDataTransferProcessor.disablePermissionsSync(associationId);
         }
 
         @Override
         public PermissionSyncRequest getPermissionSyncRequest(int associationId) {
+            if (getCallingUid() != SYSTEM_UID) {
+                throw new SecurityException("Caller must be system UID");
+            }
+
             // TODO: temporary fix, will remove soon
             AssociationInfo association = mAssociationStore.getAssociationById(associationId);
             if (association == null) {
@@ -1244,6 +1294,11 @@ public class CompanionDeviceManagerService extends SystemService {
 
         @Override
         public void setAssociationTag(int associationId, String tag) {
+            if (tag.length() > 1024) {
+                throw new IllegalArgumentException("Length of the tag must be at most"
+                    + 1024 + " characters");
+            }
+
             AssociationInfo association = getAssociationWithCallerChecks(associationId);
             association = (new AssociationInfo.Builder(association)).setTag(tag).build();
             mAssociationStore.updateAssociation(association);
@@ -1257,12 +1312,18 @@ public class CompanionDeviceManagerService extends SystemService {
         @Override
         public byte[] getBackupPayload(int userId) {
             Log.i(TAG, "getBackupPayload() userId=" + userId);
+            if (getCallingUid() != SYSTEM_UID) {
+                throw new SecurityException("Caller must be system");
+            }
             return mBackupRestoreProcessor.getBackupPayload(userId);
         }
 
         @Override
         public void applyRestoredPayload(byte[] payload, int userId) {
             Log.i(TAG, "applyRestoredPayload() userId=" + userId);
+            if (getCallingUid() != SYSTEM_UID) {
+                throw new SecurityException("Caller must be system");
+            }
             mBackupRestoreProcessor.applyRestoredPayload(payload, userId);
         }
 
