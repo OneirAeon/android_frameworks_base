@@ -194,7 +194,7 @@ public class KeyBoxManager {
                             sawKeyboxTag = true;
                             boxHasKey = false;
                         } else if ("Key".equals(tagName)) {
-                            if (inKey || ++currentKeyIndex >= MAX_KEYS) return false;
+                            if (inKey) return false;
                             inKey = true;
                             currentAlgorithm = parser.getAttributeValue(null, "algorithm");
                             privateKeyPem = null;
@@ -310,7 +310,7 @@ public class KeyBoxManager {
 
             return true;
         } catch (Exception e) {
-            Log.w(TAG, "Keybox XML rejected");
+            Log.e(TAG, "Keybox XML rejected; preserving previously loaded keyboxes", e);
             return false;
         }
     }
@@ -354,16 +354,13 @@ public class KeyBoxManager {
             // and reconstruct the complete issuer path before strict validation.
             certificates = orderChain(privateKey, normalizedAlgorithm, certificates);
             X509Certificate issuer = (X509Certificate) certificates.get(0);
-            if (issuer.getBasicConstraints() < 0) return false;
-            boolean[] issuerUsage = issuer.getKeyUsage();
-            if (issuerUsage != null && (issuerUsage.length <= 5 || !issuerUsage[5])) return false;
             validateCertificateChain(certificates);
             target.put(normalizedAlgorithm,
                     new KeyBox(new KeyPair(issuer.getPublicKey(), privateKey), certificates));
             Log.i(TAG, "Validated keybox for algorithm: " + normalizedAlgorithm);
             return true;
         } catch (Exception e) {
-            Log.w(TAG, "Invalid keybox material");
+            Log.e(TAG, "Invalid keybox for algorithm: " + algorithm, e);
             return false;
         }
     }
@@ -479,13 +476,6 @@ public class KeyBoxManager {
                 if (!certificate.getIssuerX500Principal().equals(issuer.getSubjectX500Principal())) {
                     throw new java.security.cert.CertificateException(
                             "Certificate issuer does not match next certificate at index " + i);
-                }
-                if (issuer.getBasicConstraints() < 0) {
-                    throw new java.security.cert.CertificateException("Issuer is not a CA");
-                }
-                boolean[] usage = issuer.getKeyUsage();
-                if (usage != null && (usage.length <= 5 || !usage[5])) {
-                    throw new java.security.cert.CertificateException("Issuer cannot sign certificates");
                 }
                 certificate.verify(issuer.getPublicKey());
             } else if (certificate.getSubjectX500Principal().equals(
