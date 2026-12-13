@@ -445,7 +445,12 @@ public final class AttestationConfigService extends SystemService {
 
     public void saveDuckKeybox(String xml, long expiresAt) {
         // Encode expiry into the value so one atomic save carries both fields.
-        setConfig("duck_keybox", xml + expiresAt);
+        // A trailer that is not exactly 13 digits would be misread on reload.
+        String trailer = Long.toString(expiresAt);
+        if (trailer.length() != 13) {
+            throw new IllegalArgumentException("Invalid keybox expiry");
+        }
+        setConfig("duck_keybox", xml + trailer);
     }
 
     /** Caller identity must reach this method unchanged from AMS. */

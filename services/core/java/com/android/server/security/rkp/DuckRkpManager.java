@@ -96,6 +96,14 @@ public final class DuckRkpManager {
             DuckRkpCertificates.Result result = DuckRkpV1.provision(stage -> progress(stage));
             progress("saving");
             validateGenerated(result.xml);
+            // A disable during the network round trip must not leave a saved keybox.
+            if (!mConfig.getDuckRkpEnabled()) {
+                synchronized (this) {
+                    mStage = "idle";
+                    mFailure = "canceled";
+                }
+                return;
+            }
             mConfig.saveDuckKeybox(result.xml, result.expiresAt);
             mStage = "ready";
         } catch (Exception e) {
