@@ -39,6 +39,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -166,15 +167,59 @@ public final class AttestationConfigService extends SystemService {
         AttestationConfig.pif(config.optString("pif_config", ""));
         AttestationConfig.targets(config.optString("ts_targets", ""));
         AttestationConfig.patch(config.optString("ts_patch", ""));
-        String xml = config.optString("ts_keybox", "");
+        checkStoredKeybox(config, "ts_keybox", "ts_keybox_summary", "ts_enabled");
+        checkStoredKeybox(config, "duck_keybox", "duck_keybox_summary", "duck_rkp_enabled");
+    }
+
+    /**
+     * An expired keybox disables its feature but keeps the rest of the config readable;
+     * damaged material still fails closed so a later mutation cannot overwrite it.
+     */
+    private static void checkStoredKeybox(JSONObject config, String keyField,
+            String summaryField, String enableField) throws JSONException {
+        String xml = config.optString(keyField, "");
         AttestationConfig.checkSize(xml, AttestationConfig.KEYBOX_LIMIT);
-        if (!xml.isEmpty() && KeyBoxManager.validate(xml) != null) {
+        if (xml.isEmpty()) return;
+        if (keyboxExpired(xml)) {
+            config.put(keyField, "");
+            config.put(summaryField, "");
+            if (keyField.equals("duck_keybox")) config.put("duck_keybox_expiry", 0L);
+            config.put(enableField, false);
+            return;
+        }
+        if (KeyBoxManager.validate(xml) != null) {
             throw new IllegalArgumentException("Invalid stored keybox");
         }
-        String duck = config.optString("duck_keybox", "");
-        AttestationConfig.checkSize(duck, AttestationConfig.KEYBOX_LIMIT);
-        if (!duck.isEmpty() && KeyBoxManager.validate(duck) != null) {
-            throw new IllegalArgumentException("Invalid stored device keybox");
+    }
+
+    /** True when any PEM certificate in the document is past its notAfter. */
+    private static boolean keyboxExpired(String xml) {
+        CertificateFactory factory;
+        try {
+            factory = CertificateFactory.getInstance("X.509");
+        } catch (java.security.cert.CertificateException e) {
+            return false;
+        }
+        String beginMarker = "-----BEGIN CERTIFICATE-----";
+        String endMarker = "-----END CERTIFICATE-----";
+        int from = 0;
+        while (true) {
+            int begin = xml.indexOf(beginMarker, from);
+            if (begin < 0) return false;
+            int end = xml.indexOf(endMarker, begin);
+            if (end < 0) return false;
+            from = end + endMarker.length();
+            try {
+                X509Certificate certificate = (X509Certificate) factory.generateCertificate(
+                        new java.io.ByteArrayInputStream(
+                                xml.substring(begin, from).getBytes(StandardCharsets.US_ASCII)));
+                certificate.checkValidity();
+            } catch (java.security.cert.CertificateExpiredException e) {
+                return true;
+            } catch (Exception e) {
+                // Unparseable PEM is left to KeyBoxManager.validate to reject.
+                return false;
+            }
         }
     }
 
