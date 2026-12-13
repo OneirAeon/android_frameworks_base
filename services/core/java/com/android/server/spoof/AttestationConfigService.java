@@ -271,7 +271,10 @@ public final class AttestationConfigService extends SystemService {
                 Bundle result = new Bundle();
                 result.putBoolean("pif_enabled", config.optBoolean("pif_enabled", false));
                 result.putBoolean("ts_enabled", config.optBoolean("ts_enabled", false));
-                for (String key : new String[]{"pif_config", "ts_targets", "ts_patch"}) {
+                result.putBoolean("gameprops_enabled",
+                        config.optBoolean("gameprops_enabled", false));
+                for (String key : new String[]{"pif_config", "ts_targets", "ts_patch",
+                        "gameprops_config"}) {
                     result.putString(key, config.optString(key, ""));
                 }
                 String xml = config.optString("ts_keybox", "");
@@ -304,12 +307,14 @@ public final class AttestationConfigService extends SystemService {
                 switch (kind) {
                     case "pif_enabled":
                     case "ts_enabled":
+                    case "gameprops_enabled":
                         if (!value.equals("0") && !value.equals("1")) {
                             throw new IllegalArgumentException("Enable must be 0 or 1");
                         }
                         if (value.equals("1") && next.optString(
-                                kind.equals("pif_enabled") ? "pif_config" : "ts_keybox", "")
-                                .isEmpty()) {
+                                kind.equals("pif_enabled") ? "pif_config"
+                                        : kind.equals("ts_enabled") ? "ts_keybox"
+                                        : "gameprops_config", "").isEmpty()) {
                             throw new IllegalArgumentException("Import configuration first");
                         }
                         next.put(kind, value.equals("1"));
@@ -318,6 +323,24 @@ public final class AttestationConfigService extends SystemService {
                         value = AttestationConfig.pif(value);
                         next.put(kind, value);
                         if (value.isEmpty()) next.put("pif_enabled", false);
+                        break;
+                    case "gameprops_config":
+                        AttestationConfig.checkSize(value, AttestationConfig.CONFIG_LIMIT);
+                        if (value.trim().isEmpty()) {
+                            next.put(kind, "");
+                            next.put("gameprops_enabled", false);
+                        } else {
+                            // Structure is validated by the client parser; here only
+                            // reject non-JSON and keep the restart list derivable.
+                            JSONObject parsed = new JSONObject(value);
+                            if (!parsed.has("games")) {
+                                throw new IllegalArgumentException("Missing games object");
+                            }
+                            next.put(kind, value);
+                            if (!parsed.optBoolean("enabled", false)) {
+                                next.put("gameprops_enabled", false);
+                            }
+                        }
                         break;
                     case "ts_targets":
                         next.put(kind, AttestationConfig.targetText(AttestationConfig.targets(value)));
@@ -372,6 +395,9 @@ public final class AttestationConfigService extends SystemService {
                 if (kind.startsWith("pif_")) {
                     restart.add(GMS);
                     restart.add(VENDING);
+                } else if (kind.startsWith("gameprops_")) {
+                    restart.addAll(gamePropsPackages(previous.optString("gameprops_config", "")));
+                    restart.addAll(gamePropsPackages(next.optString("gameprops_config", "")));
                 } else if (kind.startsWith("duck_")) {
                     // Keybox changes only affect apps already listed as targets.
                     restart.addAll(AttestationConfig.targets(
@@ -390,6 +416,23 @@ public final class AttestationConfigService extends SystemService {
         } finally {
             Binder.restoreCallingIdentity(token);
         }
+    }
+
+    /** Package names keyed in a gameprops config blob; empty when absent or unparsable. */
+    private static Set<String> gamePropsPackages(String json) {
+        Set<String> packages = new HashSet<>();
+        if (json.trim().isEmpty()) return packages;
+        try {
+            JSONObject games = new JSONObject(json).optJSONObject("games");
+            if (games != null) {
+                for (java.util.Iterator<String> it = games.keys(); it.hasNext(); ) {
+                    packages.add(it.next());
+                }
+            }
+        } catch (JSONException e) {
+            // A corrupt stored blob restarts nothing; the client treats it as disabled.
+        }
+        return packages;
     }
 
     private static String certificateSummary(String xml) {
@@ -470,6 +513,12 @@ public final class AttestationConfigService extends SystemService {
                 if (kind.equals("pif_config")) {
                     if (!config.optBoolean("pif_enabled", false)) return null;
                     if (!AttestationConfig.allowsPif(packages)) return null;
+                    return config.optString(kind, "");
+                }
+                if (kind.equals("gameprops_config")) {
+                    if (!config.optBoolean("gameprops_enabled", false)) return null;
+                    // The blob only carries device identity strings; the client
+                    // selects its own package entry from it.
                     return config.optString(kind, "");
                 }
                 if (!config.optBoolean("ts_enabled", false)) return null;

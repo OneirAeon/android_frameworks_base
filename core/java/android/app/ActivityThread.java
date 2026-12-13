@@ -7326,6 +7326,15 @@ public final class ActivityThread extends ClientTransactionHandler
             }
         }
 
+        // Game-specific Build identity spoofing, independent of the PIF targets.
+        if (!Process.isIsolated()) {
+            android.security.gameprops.GamePropsSpoofService gameProps =
+                    android.security.gameprops.GamePropsSpoofService.getInstance();
+            if (gameProps.isEnabled()) {
+                gameProps.spoofForPackage(data.appInfo.packageName);
+            }
+        }
+
         // Install the Network Security Config Provider. This must happen before the application
         // code is loaded to prevent issues with instances of TLS objects being created before
         // the provider is installed.

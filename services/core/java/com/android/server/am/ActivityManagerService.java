@@ -20947,6 +20947,12 @@ public class ActivityManagerService extends IActivityManager.Stub
     }
 
     @Override
+    public String getSpoofGamePropsConfig() {
+        com.android.server.spoof.AttestationConfigService service = attestationConfigService();
+        return service == null ? null : service.getForCaller("gameprops_config");
+    }
+
+    @Override
     public String getSpoofTrickyStoreTarget() {
         com.android.server.spoof.AttestationConfigService service = attestationConfigService();
         return service == null ? null : service.getForCaller("ts_targets");
