@@ -985,6 +985,7 @@ interface IActivityManager {
     Bundle getAttestationConfig();
     void setAttestationConfig(String kind, String value);
     String getSpoofPifConfig();
+    String getSpoofGamePropsConfig();
     String getSpoofTrickyStoreTarget();
     String getSpoofTrickyStoreKeyBox();
     String getSpoofTrickyStorePatch();

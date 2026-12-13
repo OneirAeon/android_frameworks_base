@@ -81,6 +81,26 @@ def integration_guards(root, service):
     assert check.index("keyboxExpired(xml)") < check.index("KeyBoxManager.validate(xml)")
     expired = method(service, "private static boolean keyboxExpired(")
     assert "CertificateExpiredException" in expired
+    # GameProps: client fetches through AMS, server gates on its own enabled flag.
+    gameprops = method(service, "public void setConfig(")
+    assert 'case "gameprops_config":' in gameprops
+    assert "AttestationConfig.checkSize(value, AttestationConfig.CONFIG_LIMIT)" in gameprops
+    assert "gamePropsPackages" in method(
+        service, "private static Set<String> gamePropsPackages(")
+    gp_reader = method(service, "public String getForCaller(")
+    gp_branch = gp_reader.index('kind.equals("gameprops_config")')
+    assert gp_reader.index('config.optBoolean("gameprops_enabled", false)', gp_branch) > gp_branch
+    client = (root / "core/java/android/security/gameprops/GamePropsSpoofService.java").read_text()
+    assert "service.getSpoofGamePropsConfig()" in client
+    assert "sun.misc.Unsafe" in client and "did not stick" in client
+    aidl = (root / "core/java/android/app/IActivityManager.aidl").read_text()
+    assert "String getSpoofGamePropsConfig();" in aidl
+    ams = (root / "services/core/java/com/android/server/am/ActivityManagerService.java").read_text()
+    assert 'service.getForCaller("gameprops_config")' in ams
+    thread = (root / "core/java/android/app/ActivityThread.java").read_text()
+    hook = thread.index("GamePropsSpoofService gameProps =")
+    assert thread.index("gameProps.spoofForPackage(data.appInfo.packageName)", hook) > hook
+    print("PASS gameprops client/server/AIDL/hook source guards")
     print("PASS expiry-disables-feature source guards")
     print("PASS activation/default-off/migration/permissions/cache/privacy/restart source guards")
 
