@@ -17,30 +17,15 @@
 
 package com.android.internal.util.crdroid;
 
-import android.app.Application;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.os.Build;
-import android.os.Environment;
 import android.os.SystemProperties;
-import android.text.TextUtils;
 import android.util.Log;
 
-import com.android.internal.R;
-
-import org.json.JSONException;
-import org.json.JSONObject;
-
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileReader;
-import java.io.IOException;
 import java.lang.reflect.Field;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -51,9 +36,6 @@ public final class PixelPropsUtils {
     private static final String TAG = PixelPropsUtils.class.getSimpleName();
     private static final String DEVICE = "ro.product.device";
     private static final boolean DEBUG = Log.isLoggable(TAG, Log.DEBUG);
-    private static final String DATA_FILE = "gms_certified_props.json";
-
-    private static final String SPOOF_PIXEL_PI = "persist.sys.pixelprops.pi";
     private static final String SPOOF_PIXEL_GAMES = "persist.sys.pixelprops.games";
     private static final String SPOOF_PIXEL_GPHOTOS = "persist.sys.pixelprops.gphotos";
     private static final String SPOOF_PIXEL_NETFLIX = "persist.sys.pixelprops.netflix";
@@ -169,9 +151,6 @@ public final class PixelPropsUtils {
             "com.vng.pubgmobile"
     };
 
-    private static volatile boolean sIsFinsky = false;
-    private static volatile List<String> sCertifiedProps = new ArrayList<>();
-
     static {
         propsToChangeGeneric = new HashMap<>();
         propsToChangeGeneric.put("TYPE", "user");
@@ -244,6 +223,12 @@ public final class PixelPropsUtils {
             return;
         }
 
+        // PIF owns these packages; disabled configuration must leave their Build fields stock.
+        if (packageName.equals("com.google.android.gms")
+                || packageName.equals("com.android.vending")) {
+            return;
+        }
+
         propsToChangeGeneric.forEach((k, v) -> setPropValue(k, v));
 
         if (Arrays.asList(packagesToChangeRecentPixel).contains(packageName)) {
@@ -258,16 +243,6 @@ public final class PixelPropsUtils {
                         !SystemProperties.getBoolean(SPOOF_PIXEL_NETFLIX, false)) {
                     if (DEBUG) Log.d(TAG, "Netflix spoofing disabled by system prop");
                     return;
-            } else if (packageName.equals("com.android.vending")) {
-                sIsFinsky = true;
-                return;
-            } else if (packageName.equals("com.google.android.gms")) {
-                final String processName = Application.getProcessName().toLowerCase();
-                if (processName.contains("unstable")) {
-                    spoofBuildGms(context);
-                    return;
-                }
-                return;
             } else if (packageName.equals("com.google.android.settings.intelligence")) {
                 setPropValue("FINGERPRINT", Build.VERSION.INCREMENTAL);
                 return;
@@ -395,76 +370,4 @@ public final class PixelPropsUtils {
         }
     }
 
-    private static void spoofBuildGms(Context context) {
-        if (!SystemProperties.getBoolean(SPOOF_PIXEL_PI, true))
-            return;
-
-        File dataFile = new File(Environment.getDataSystemDirectory(), DATA_FILE);
-        String savedProps = readFromFile(dataFile);
-
-        if (TextUtils.isEmpty(savedProps)) {
-            Log.d(TAG, "Parsing props locally - data file unavailable");
-            sCertifiedProps = Arrays.asList(context.getResources().getStringArray(R.array.config_certifiedBuildProperties));
-        } else {
-            Log.d(TAG, "Parsing props fetched by attestation service");
-            try {
-                JSONObject parsedProps = new JSONObject(savedProps);
-                Iterator<String> keys = parsedProps.keys();
-
-                while (keys.hasNext()) {
-                    String key = keys.next();
-                    String value = parsedProps.getString(key);
-                    sCertifiedProps.add(key + ":" + value);
-                }
-            } catch (JSONException e) {
-                Log.e(TAG, "Error parsing JSON data", e);
-                Log.d(TAG, "Parsing props locally as fallback");
-                sCertifiedProps = Arrays.asList(context.getResources().getStringArray(R.array.config_certifiedBuildProperties));
-            }
-        }
-
-        // Alter build parameters to avoid hardware attestation enforcement
-        for (String entry : sCertifiedProps) {
-            // Each entry must be of the format FIELD:value
-            final String[] fieldAndProp = entry.split(":", 2);
-            if (fieldAndProp.length != 2) {
-                Log.e(TAG, "Invalid entry in certified props: " + entry);
-                continue;
-            }
-            setPropValue(fieldAndProp[0], fieldAndProp[1]);
-        }
-    }
-
-    private static String readFromFile(File file) {
-        StringBuilder content = new StringBuilder();
-
-        if (file.exists()) {
-            try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-                String line;
-
-                while ((line = reader.readLine()) != null) {
-                    content.append(line);
-                }
-            } catch (IOException e) {
-                Log.e(TAG, "Error reading from file", e);
-            }
-        }
-        return content.toString();
-    }
-
-    private static boolean isCallerSafetyNet() {
-        return Arrays.stream(Thread.currentThread().getStackTrace())
-                        .anyMatch(elem -> elem.getClassName().toLowerCase()
-                            .contains("droidguard"));
-    }
-
-    public static void onEngineGetCertificateChain() {
-        if (!SystemProperties.getBoolean(SPOOF_PIXEL_PI, true))
-            return;
-        // Check stack for SafetyNet or Play Integrity
-        if (isCallerSafetyNet() || sIsFinsky) {
-            Log.i(TAG, "Blocked key attestation");
-            throw new UnsupportedOperationException();
-        }
-    }
 }

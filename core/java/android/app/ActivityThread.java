@@ -7314,6 +7314,18 @@ public final class ActivityThread extends ClientTransactionHandler
             HardwareRenderer.setIsolatedProcess(true);
         }
 
+        if (!Process.isIsolated()
+                && android.security.pif.PlayIntegritySpoofService.isTargetProcess(data.processName)) {
+            android.security.pif.PlayIntegritySpoofService pif =
+                    android.security.pif.PlayIntegritySpoofService.getInstance();
+            if (pif.shouldSpoof(data.processName)) {
+                pif.spoofBuildFields(data.processName);
+                pif.spoofProperties();
+                if (pif.isSpoofProviderEnabled()) pif.spoofProvider();
+                if (pif.isSpoofSignatureEnabled()) pif.spoofSignature();
+            }
+        }
+
         // Install the Network Security Config Provider. This must happen before the application
         // code is loaded to prevent issues with instances of TLS objects being created before
         // the provider is installed.

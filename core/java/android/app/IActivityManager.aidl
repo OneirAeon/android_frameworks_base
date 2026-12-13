@@ -980,4 +980,12 @@ interface IActivityManager {
     boolean isThreeFingersSwipeActive();
     void setThreeFingersSwipeActive(boolean active);
     void setThreeGestureStateActive(boolean active);
+
+    // Per-user attestation configuration; access is enforced in system_server.
+    Bundle getAttestationConfig();
+    void setAttestationConfig(String kind, String value);
+    String getSpoofPifConfig();
+    String getSpoofTrickyStoreTarget();
+    String getSpoofTrickyStoreKeyBox();
+    String getSpoofTrickyStorePatch();
 }

@@ -20921,4 +20921,46 @@ public class ActivityManagerService extends IActivityManager.Stub
     public void setThreeGestureStateActive(boolean active) {
         mThreeFingerGestureActive = active;
     }
+
+    private com.android.server.spoof.AttestationConfigService attestationConfigService() {
+        return LocalServices.getService(com.android.server.spoof.AttestationConfigService.class);
+    }
+
+    @Override
+    public Bundle getAttestationConfig() {
+        com.android.server.spoof.AttestationConfigService service = attestationConfigService();
+        if (service == null) throw new IllegalStateException("Configuration service not ready");
+        return service.getConfig();
+    }
+
+    @Override
+    public void setAttestationConfig(String kind, String value) {
+        com.android.server.spoof.AttestationConfigService service = attestationConfigService();
+        if (service == null) throw new IllegalStateException("Configuration service not ready");
+        service.setConfig(kind, value);
+    }
+
+    @Override
+    public String getSpoofPifConfig() {
+        com.android.server.spoof.AttestationConfigService service = attestationConfigService();
+        return service == null ? null : service.getForCaller("pif_config");
+    }
+
+    @Override
+    public String getSpoofTrickyStoreTarget() {
+        com.android.server.spoof.AttestationConfigService service = attestationConfigService();
+        return service == null ? null : service.getForCaller("ts_targets");
+    }
+
+    @Override
+    public String getSpoofTrickyStoreKeyBox() {
+        com.android.server.spoof.AttestationConfigService service = attestationConfigService();
+        return service == null ? null : service.getForCaller("ts_keybox");
+    }
+
+    @Override
+    public String getSpoofTrickyStorePatch() {
+        com.android.server.spoof.AttestationConfigService service = attestationConfigService();
+        return service == null ? null : service.getForCaller("ts_patch");
+    }
 }
