@@ -27,6 +27,7 @@ import android.util.Slog;
 import android.util.SparseArray;
 
 import com.android.server.SystemService;
+import com.android.server.security.rkp.DuckRkpManager;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -38,6 +39,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -56,6 +58,7 @@ public final class AttestationConfigService extends SystemService {
     private static final String VENDING = "com.android.vending";
     private final Object mLock = new Object();
     private final SparseArray<JSONObject> mConfigs = new SparseArray<>();
+    private DuckRkpManager mDuckRkp;
 
     public AttestationConfigService(Context context) {
         super(context);
@@ -63,6 +66,7 @@ public final class AttestationConfigService extends SystemService {
 
     @Override
     public void onStart() {
+        mDuckRkp = new DuckRkpManager(this);
         publishLocalService(AttestationConfigService.class, this);
     }
 
@@ -163,10 +167,59 @@ public final class AttestationConfigService extends SystemService {
         AttestationConfig.pif(config.optString("pif_config", ""));
         AttestationConfig.targets(config.optString("ts_targets", ""));
         AttestationConfig.patch(config.optString("ts_patch", ""));
-        String xml = config.optString("ts_keybox", "");
+        checkStoredKeybox(config, "ts_keybox", "ts_keybox_summary", "ts_enabled");
+        checkStoredKeybox(config, "duck_keybox", "duck_keybox_summary", "duck_rkp_enabled");
+    }
+
+    /**
+     * An expired keybox disables its feature but keeps the rest of the config readable;
+     * damaged material still fails closed so a later mutation cannot overwrite it.
+     */
+    private static void checkStoredKeybox(JSONObject config, String keyField,
+            String summaryField, String enableField) throws JSONException {
+        String xml = config.optString(keyField, "");
         AttestationConfig.checkSize(xml, AttestationConfig.KEYBOX_LIMIT);
-        if (!xml.isEmpty() && KeyBoxManager.validate(xml) != null) {
+        if (xml.isEmpty()) return;
+        if (keyboxExpired(xml)) {
+            config.put(keyField, "");
+            config.put(summaryField, "");
+            if (keyField.equals("duck_keybox")) config.put("duck_keybox_expiry", 0L);
+            config.put(enableField, false);
+            return;
+        }
+        if (KeyBoxManager.validate(xml) != null) {
             throw new IllegalArgumentException("Invalid stored keybox");
+        }
+    }
+
+    /** True when any PEM certificate in the document is past its notAfter. */
+    private static boolean keyboxExpired(String xml) {
+        CertificateFactory factory;
+        try {
+            factory = CertificateFactory.getInstance("X.509");
+        } catch (java.security.cert.CertificateException e) {
+            return false;
+        }
+        String beginMarker = "-----BEGIN CERTIFICATE-----";
+        String endMarker = "-----END CERTIFICATE-----";
+        int from = 0;
+        while (true) {
+            int begin = xml.indexOf(beginMarker, from);
+            if (begin < 0) return false;
+            int end = xml.indexOf(endMarker, begin);
+            if (end < 0) return false;
+            from = end + endMarker.length();
+            try {
+                X509Certificate certificate = (X509Certificate) factory.generateCertificate(
+                        new java.io.ByteArrayInputStream(
+                                xml.substring(begin, from).getBytes(StandardCharsets.US_ASCII)));
+                certificate.checkValidity();
+            } catch (java.security.cert.CertificateExpiredException e) {
+                return true;
+            } catch (Exception e) {
+                // Unparseable PEM is left to KeyBoxManager.validate to reject.
+                return false;
+            }
         }
     }
 
@@ -224,6 +277,11 @@ public final class AttestationConfigService extends SystemService {
                 String xml = config.optString("ts_keybox", "");
                 result.putBoolean("ts_keybox_present", !xml.isEmpty());
                 result.putString("ts_keybox_summary", config.optString("ts_keybox_summary", ""));
+                result.putBoolean("duck_rkp_enabled", config.optBoolean("duck_rkp_enabled", false));
+                result.putBoolean("duck_keybox_present",
+                        !config.optString("duck_keybox", "").isEmpty());
+                result.putString("duck_keybox_summary", config.optString("duck_keybox_summary", ""));
+                result.putLong("duck_keybox_expiry", config.optLong("duck_keybox_expiry", 0L));
                 return result;
             }
         } finally {
@@ -280,12 +338,44 @@ public final class AttestationConfigService extends SystemService {
                             next.put("ts_keybox_summary", certificateSummary(value));
                         }
                         break;
+                    case "duck_keybox_enabled":
+                        if (!value.equals("0") && !value.equals("1")) {
+                            throw new IllegalArgumentException("Enable must be 0 or 1");
+                        }
+                        next.put("duck_rkp_enabled", value.equals("1"));
+                        break;
+                    case "duck_keybox":
+                        // Written by DuckRkpManager after HAL provisioning; the value is
+                        // the generated XML with a 13-digit expiry trailer.
+                        AttestationConfig.checkSize(value, AttestationConfig.KEYBOX_LIMIT);
+                        if (value.trim().isEmpty()) {
+                            next.put("duck_keybox", "");
+                            next.put("duck_keybox_summary", "");
+                            next.put("duck_keybox_expiry", 0L);
+                            next.put("duck_rkp_enabled", false);
+                        } else {
+                            long expiry = duckKeyboxExpiry(value);
+                            String xml = value.substring(0, value.length() - 13);
+                            String error = KeyBoxManager.validate(xml);
+                            if (error != null) throw new IllegalArgumentException("Invalid keybox");
+                            if (expiry <= System.currentTimeMillis()) {
+                                throw new IllegalArgumentException("Expired keybox");
+                            }
+                            next.put("duck_keybox", xml);
+                            next.put("duck_keybox_summary", certificateSummary(xml));
+                            next.put("duck_keybox_expiry", expiry);
+                        }
+                        break;
                     default:
                         throw new IllegalArgumentException("Unknown configuration field");
                 }
                 if (kind.startsWith("pif_")) {
                     restart.add(GMS);
                     restart.add(VENDING);
+                } else if (kind.startsWith("duck_")) {
+                    // Keybox changes only affect apps already listed as targets.
+                    restart.addAll(AttestationConfig.targets(
+                            next.optString("ts_targets", "")).keySet());
                 } else {
                     restart.addAll(AttestationConfig.targets(
                             previous.optString("ts_targets", "")).keySet());
@@ -322,6 +412,47 @@ public final class AttestationConfigService extends SystemService {
         }
     }
 
+    /** Validates the expiry trailer written by saveDuckKeybox. */
+    private static long duckKeyboxExpiry(String encoded) {
+        if (encoded.length() < 13) throw new IllegalArgumentException("Missing expiry");
+        try {
+            return Long.parseLong(encoded.substring(encoded.length() - 13));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid expiry");
+        }
+    }
+
+    /** Privileged view of the device RKP keybox state; the XML itself never leaves. */
+    public com.android.server.security.rkp.DuckRkpManager getDuckRkpManager() {
+        return mDuckRkp;
+    }
+
+    public boolean getDuckRkpEnabled() {
+        return getConfig().getBoolean("duck_rkp_enabled", false);
+    }
+
+    public void setDuckRkpEnabled(boolean enabled) {
+        setConfig("duck_keybox_enabled", enabled ? "1" : "0");
+    }
+
+    public boolean hasDuckKeybox() {
+        return getConfig().getBoolean("duck_keybox_present", false);
+    }
+
+    public long getDuckKeyboxExpiry() {
+        return getConfig().getLong("duck_keybox_expiry", 0L);
+    }
+
+    public void saveDuckKeybox(String xml, long expiresAt) {
+        // Encode expiry into the value so one atomic save carries both fields.
+        // A trailer that is not exactly 13 digits would be misread on reload.
+        String trailer = Long.toString(expiresAt);
+        if (trailer.length() != 13) {
+            throw new IllegalArgumentException("Invalid keybox expiry");
+        }
+        setConfig("duck_keybox", xml + trailer);
+    }
+
     /** Caller identity must reach this method unchanged from AMS. */
     public String getForCaller(String kind) {
         int uid = Binder.getCallingUid();
@@ -351,6 +482,14 @@ public final class AttestationConfigService extends SystemService {
                         targets.keySet().retainAll(Arrays.asList(packages));
                         return AttestationConfig.targetText(targets);
                     case "ts_keybox":
+                        String duck = config.optString("duck_keybox", "");
+                        if (config.optBoolean("duck_rkp_enabled", false)
+                                && !duck.isEmpty()
+                                && config.optLong("duck_keybox_expiry", 0)
+                                        > System.currentTimeMillis()) {
+                            return duck;
+                        }
+                        return config.optString(kind, "");
                     case "ts_patch":
                         return config.optString(kind, "");
                     default:

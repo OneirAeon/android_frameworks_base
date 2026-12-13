@@ -20963,4 +20963,25 @@ public class ActivityManagerService extends IActivityManager.Stub
         com.android.server.spoof.AttestationConfigService service = attestationConfigService();
         return service == null ? null : service.getForCaller("ts_patch");
     }
+
+    @Override
+    public Bundle getDuckRkpState() {
+        com.android.server.spoof.AttestationConfigService service = attestationConfigService();
+        if (service == null) throw new IllegalStateException("Configuration service not ready");
+        return service.getDuckRkpManager().getState();
+    }
+
+    @Override
+    public void setDuckRkpEnabled(boolean enabled) {
+        com.android.server.spoof.AttestationConfigService service = attestationConfigService();
+        if (service == null) throw new IllegalStateException("Configuration service not ready");
+        service.getDuckRkpManager().setEnabled(enabled);
+    }
+
+    @Override
+    public void provisionDuckRkp() {
+        com.android.server.spoof.AttestationConfigService service = attestationConfigService();
+        if (service == null) throw new IllegalStateException("Configuration service not ready");
+        service.getDuckRkpManager().provision();
+    }
 }
