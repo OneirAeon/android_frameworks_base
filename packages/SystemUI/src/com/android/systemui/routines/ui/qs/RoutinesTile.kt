@@ -22,6 +22,8 @@ import android.os.Handler
 import android.os.Looper
 import android.service.quicksettings.Tile
 import android.view.View
+import android.widget.ArrayAdapter
+import android.widget.ListView
 import com.android.internal.jank.InteractionJankMonitor
 import com.android.internal.logging.MetricsLogger
 import com.android.internal.logging.nano.MetricsProto.MetricsEvent
@@ -116,12 +118,17 @@ class RoutinesTile @Inject constructor(
                     )
                     "${routine.name} ($actionCount)"
                 }.toTypedArray()
-                dialog.setItems(labels) { d, which ->
+                // shortcut: SystemUIDialog has no setItems() in A14; plain list view instead
+                val listView = ListView(mContext)
+                listView.adapter = ArrayAdapter(
+                    mContext, android.R.layout.simple_list_item_1, labels)
+                listView.setOnItemClickListener { _, _, which, _ ->
                     routines.getOrNull(which)?.let { selected ->
                         interactor.runRoutineNow(selected.id)
                     }
-                    d.dismiss()
+                    dialog.dismiss()
                 }
+                dialog.setView(listView)
             }
             dialog.setNeutralButton(R.string.quick_settings_routines_settings) { d, _ ->
                 d.dismiss()
