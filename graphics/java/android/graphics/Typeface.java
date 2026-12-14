@@ -1431,6 +1431,8 @@ public class Typeface {
     /** @hide */
     public static void updateDefaultFont(Resources res) {
         synchronized (SYSTEM_FONT_MAP_LOCK) {
+            sSystemFontOverrides.clear();
+
             Map<String, String> fontFamilies = new HashMap<>();
             fontFamilies.put("default", res.getString(com.android.internal.R.string.config_bodyFontFamily));
             fontFamilies.put("medium", res.getString(com.android.internal.R.string.config_bodyFontFamilyMedium));
@@ -1444,23 +1446,67 @@ public class Typeface {
                 typefaces.put(entry.getKey(), getTypefaceOrDefault(entry.getValue(), getDefaultFont(entry.getKey()), NORMAL));
             }
 
-            setDefault(typefaces.get("default"));
+            Typeface defaultTf = typefaces.get("default");
+            setDefault(defaultTf);
 
             // Static typefaces in public API
             setFinalField("DEFAULT", create(getSystemDefaultTypeface(fontFamilies.get("default")), NORMAL));
             setFinalField("DEFAULT_BOLD", create(getSystemDefaultTypeface(fontFamilies.get("default")), BOLD));
-            setFinalField("SANS_SERIF", fontFamilies.get("default").equals("sans-serif") ? create("sans-serif", NORMAL) : typefaces.get("default"));
+            setFinalField("SANS_SERIF", fontFamilies.get("default").equals("sans-serif") ? create("sans-serif", NORMAL) : defaultTf);
             setFinalField("SERIF", create("serif", NORMAL));
 
             updateFontOverrides("sans-serif", fontFamilies, typefaces);
             updateFontOverrides("google-sans", fontFamilies, typefaces);
+            updateFontOverrides("roboto", fontFamilies, typefaces);
+            updateGenericAliasOverrides(fontFamilies, typefaces);
 
-            if (sSystemFontOverrides.containsKey(fontFamilies.get("default"))) {
-                sSystemFontOverrides.remove(fontFamilies.get("default"));
+            // Never override the active font's own native family entries so variable
+            // font axes (e.g., google-sans-flex wght/slnt) resolve natively.
+            for (String activeFamily : fontFamilies.values()) {
+                if (activeFamily != null) {
+                    sSystemFontOverrides.remove(activeFamily);
+                }
+            }
+
+            // Update native Minikin generic families so Compose, WebView, and native
+            // Skia text lookups also follow the active system font seamlessly.
+            if (defaultTf != null) {
+                registerGenericFamilyNative("sans-serif", defaultTf);
+                registerGenericFamilyNative("system-ui", defaultTf);
             }
 
             setPublicDefaults(fontFamilies.get("default"));
         }
+    }
+
+    /** @hide */
+    private static void updateGenericAliasOverrides(
+            Map<String, String> fontFamilies, Map<String, Typeface> typefaces) {
+        Typeface def = typefaces.get("default");
+        Typeface light = typefaces.get("light");
+        Typeface regular = typefaces.get("regular");
+        Typeface medium = typefaces.get("medium");
+        Typeface headline = typefaces.get("headline");
+        Typeface headlineMedium = typefaces.get("headlineMedium");
+
+        sSystemFontOverrides.put("system-ui", def);
+        sSystemFontOverrides.put("arial", def);
+        sSystemFontOverrides.put("helvetica", def);
+        sSystemFontOverrides.put("tahoma", def);
+        sSystemFontOverrides.put("verdana", def);
+        sSystemFontOverrides.put("sans-serif-smallcaps", def);
+        sSystemFontOverrides.put("sans-serif-condensed-bold", create(headline, 700, false));
+        sSystemFontOverrides.put("google-sans-text-light", create(light, 300, false));
+        sSystemFontOverrides.put("google-sans-text-regular", create(regular, 400, false));
+        sSystemFontOverrides.put("google-sans-display", def);
+        sSystemFontOverrides.put("google-sans-display-regular", create(regular, 400, false));
+        sSystemFontOverrides.put("google-sans-display-medium", create(medium, 500, false));
+        sSystemFontOverrides.put("google-sans-display-bold", create(headline, 700, false));
+        sSystemFontOverrides.put("google-sans-flex-light", create(light, 300, false));
+        sSystemFontOverrides.put("google-sans-flex-regular", create(regular, 400, false));
+        sSystemFontOverrides.put("google-sans-flex-medium", create(medium, 500, false));
+        sSystemFontOverrides.put("google-sans-flex-bold", create(headline, 700, false));
+        sSystemFontOverrides.put("google-sans-flex-black", create(headlineMedium, 900, false));
     }
 
     /** @hide */
