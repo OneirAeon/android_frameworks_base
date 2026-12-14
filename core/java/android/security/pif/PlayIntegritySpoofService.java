@@ -445,6 +445,12 @@ public final class PlayIntegritySpoofService {
         return mConfigLoaded;
     }
 
+    public String getSpoofedBuildField(String key) {
+        ensureLoaded();
+        if (!mConfigLoaded || key == null) return null;
+        return mBuildFields.get(key);
+    }
+
     public boolean isGmsProcess(String dataDir) {
         if (dataDir == null) return false;
         return dataDir.endsWith("/" + GMS_PACKAGE) || dataDir.endsWith("/" + VENDING_PACKAGE);
@@ -524,6 +530,11 @@ public final class PlayIntegritySpoofService {
             putPropIfPresent(props, "ro.build.version.security_patch", securityPatch);
             putPropIfPresent(props, "ro.vendor.build.security_patch", securityPatch);
             putPropIfPresent(props, "ro.system.build.security_patch", securityPatch);
+        }
+        String tags = mBuildFields.get("TAGS");
+        if (tags != null) {
+            putPropIfPresent(props, "ro.build.tags", tags);
+            putPropIfPresent(props, "ro.bootimage.build.tags", tags);
         }
 
         if (props.isEmpty()) return;

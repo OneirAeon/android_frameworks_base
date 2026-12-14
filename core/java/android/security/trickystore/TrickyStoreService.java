@@ -504,7 +504,7 @@ public class TrickyStoreService {
     }
 
     private boolean checkTeeBroken() {
-        final String alias = "TrickyStoreTeeCheck";
+        final String alias = "TrickyStoreTeeCheck-" + java.util.UUID.randomUUID();
         KeyStore ks = null;
         boolean created = false;
         try {
@@ -570,6 +570,20 @@ public class TrickyStoreService {
             // one the fallback would emit a key that chains to nothing.
             if (mode == Mode.GENERATE) return hasKeyboxes();
             if (mode == Mode.AUTO && hasKeyboxes() && isTeeBroken()) return true;
+        }
+        return false;
+    }
+
+    // True for any non-SKIP target, independent of TEE state. Used to re-sign
+    // pre-existing attested chains on readback, which needHack()/needGenerate()
+    // would skip for GENERATE and for AUTO when the TEE is broken.
+    public boolean isAttestationTarget(int callingUid, String[] packages) {
+        if (packages == null) return false;
+        maybeRefreshTargets();
+        for (String pkg : packages) {
+            if (XPOSED_PACKAGES.contains(pkg)) continue;
+            Mode mode = mPackageModes.get(pkg);
+            if (mode != null && mode != Mode.SKIP) return true;
         }
         return false;
     }
