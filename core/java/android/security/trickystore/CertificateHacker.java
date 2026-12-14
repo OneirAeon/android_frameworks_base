@@ -209,12 +209,12 @@ public final class CertificateHacker {
             result.addAll(certificates);
             return result.toArray(new Certificate[0]);
         } catch (Exception e) {
-            Log.e(TAG, "Failed to hack certificate chain");
+            Log.e(TAG, "Failed to hack certificate chain", e);
             return chain;
         }
     }
 
-    private static ContentSigner createBCSigner(String algorithm, PrivateKey privateKey) throws Exception {
+    static ContentSigner createBCSigner(String algorithm, PrivateKey privateKey) throws Exception {
         AlgorithmIdentifier sigAlgId = new DefaultSignatureAlgorithmIdentifierFinder().find(algorithm);
 
         if (privateKey instanceof BCECPrivateKey) {

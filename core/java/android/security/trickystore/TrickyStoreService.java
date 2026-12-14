@@ -510,7 +510,9 @@ public class TrickyStoreService {
         try {
             ks = KeyStore.getInstance("AndroidKeyStore");
             ks.load(null);
-            if (ks.containsAlias(alias)) return true;
+            if (ks.containsAlias(alias)) {
+                ks.deleteEntry(alias);
+            }
 
             KeyPairGenerator kpg = KeyPairGenerator.getInstance(
                     KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore");
@@ -532,7 +534,9 @@ public class TrickyStoreService {
         } finally {
             if (ks != null && created) {
                 try {
-                    if (ks.containsAlias(alias)) return true;
+                    if (ks.containsAlias(alias)) {
+                        ks.deleteEntry(alias);
+                    }
                 } catch (Exception e) {
                     Log.w(TAG, "Failed to delete temporary TEE check key");
                 }
