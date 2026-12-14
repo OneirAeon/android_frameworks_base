@@ -124,7 +124,12 @@ constructor(
             // If this is a provided image, let's show the UI on the default display only.
             listOf(Display.DEFAULT_DISPLAY)
         } else {
-            displays.first().filter { it.type in ALLOWED_DISPLAY_TYPES }.map { it.displayId }
+            displays.first()
+                .filter {
+                    it.type in ALLOWED_DISPLAY_TYPES &&
+                        it.name?.startsWith(FREEFORM_DISPLAY_PREFIX) != true
+                }
+                .map { it.displayId }
         }
     }
 
@@ -238,6 +243,7 @@ constructor(
 
     private companion object {
         val TAG = LogConfig.logTag(TakeScreenshotService::class.java)
+        const val FREEFORM_DISPLAY_PREFIX = "lmo-freeform:"
 
         val ALLOWED_DISPLAY_TYPES =
             listOf(
