@@ -177,7 +177,7 @@ public final class CertificateGenerator {
             chain.addAll(keybox.certificates);
             return chain;
         } catch (Exception e) {
-            Log.e(TAG, "Failed to generate certificate chain");
+            Log.e(TAG, "Failed to generate certificate chain", e);
             return null;
         }
     }
