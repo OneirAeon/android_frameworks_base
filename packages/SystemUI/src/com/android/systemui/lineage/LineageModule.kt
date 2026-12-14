@@ -16,6 +16,7 @@
 
 package com.android.systemui.lineage
 
+import com.android.systemui.CoreStartable
 import com.android.systemui.qs.tileimpl.QSTileImpl
 import com.android.systemui.qs.tiles.AmbientDisplayTile
 import com.android.systemui.qs.tiles.AODTile
@@ -32,6 +33,7 @@ import com.android.systemui.qs.tiles.PowerShareTile
 import com.android.systemui.qs.tiles.ProfilesTile
 import com.android.systemui.qs.tiles.ReadingModeTile
 import com.android.systemui.qs.tiles.RefreshRateTile
+import com.android.systemui.routines.ui.RoutinesManager
 import com.android.systemui.routines.ui.qs.RoutinesTile
 import com.android.systemui.qs.tiles.ScreenshotTile
 import com.android.systemui.qs.tiles.SmartPixelsTile
@@ -46,6 +48,7 @@ import com.android.systemui.qs.tiles.WifiTile
 
 import dagger.Binds
 import dagger.Module
+import dagger.multibindings.ClassKey
 import dagger.multibindings.IntoMap
 import dagger.multibindings.StringKey
 
@@ -140,6 +143,12 @@ interface LineageModule {
     @IntoMap
     @StringKey(RefreshRateTile.TILE_SPEC)
     fun bindRefreshRateTile(refreshRateTile: RefreshRateTile): QSTileImpl<*>
+
+    /** Inject RoutinesManager into CoreStartable map for all SystemUI variants */
+    @Binds
+    @IntoMap
+    @ClassKey(RoutinesManager::class)
+    fun bindRoutinesManager(sysui: RoutinesManager): CoreStartable
 
     /** Inject RoutinesTile into tileMap in QSModule */
     @Binds
