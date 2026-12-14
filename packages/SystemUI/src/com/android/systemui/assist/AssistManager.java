@@ -13,6 +13,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.metrics.LogMaker;
 import android.os.AsyncTask;
 import android.os.Bundle;
@@ -284,6 +285,15 @@ public class AssistManager {
         if (mActivityManager.getLockTaskModeState() == ActivityManager.LOCK_TASK_MODE_LOCKED) {
             return;
         }
+        if (args != null
+                && !args.containsKey("omni.entry_point")
+                && args.getInt(INVOCATION_TYPE_KEY, -1) == INVOCATION_TYPE_HOME_BUTTON_LONG_PRESS
+                && isCircleToSearchEnabled()) {
+            args.putInt("omni.entry_point", 1);
+            args.putBoolean("omni.enable_cs_helper", true);
+            args.putBoolean("omni.enable_vis", true);
+            args.putLong(INVOCATION_TIME_MS_KEY, SystemClock.elapsedRealtime());
+        }
         if (args != null && args.containsKey("omni.entry_point")) {
             startVoiceInteractor(args);
             return;
@@ -324,6 +334,20 @@ public class AssistManager {
         logStartAssistLegacy(legacyInvocationType, legacyDeviceState);
         mInteractor.onAssistantStarted(legacyInvocationType);
         startAssistInternal(args, assistComponent, isService);
+    }
+
+    private boolean isCircleToSearchEnabled() {
+        if (mSecureSettings.getIntForUser(
+                "search_press_hold_nav_handle_enabled", 1, UserHandle.USER_CURRENT) != 1) {
+            return false;
+        }
+        try {
+            mContext.getPackageManager().getPackageInfo(
+                    "com.google.android.googlequicksearchbox", 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     private boolean shouldOverrideAssist(Bundle args) {

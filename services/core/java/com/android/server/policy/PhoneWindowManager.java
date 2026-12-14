@@ -4993,6 +4993,13 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         }
         args.putLong(Intent.EXTRA_TIME, eventTime);
         args.putInt(AssistUtils.INVOCATION_TYPE_KEY, invocationType);
+        if (invocationType == AssistUtils.INVOCATION_TYPE_HOME_BUTTON_LONG_PRESS
+                && isCircleToSearchEnabled()) {
+            args.putInt("omni.entry_point", 1);
+            args.putBoolean("omni.enable_cs_helper", true);
+            args.putBoolean("omni.enable_vis", true);
+            args.putLong("invocation_time_ms", SystemClock.elapsedRealtime());
+        }
 
         SearchManager searchManager = mContext.getSystemService(SearchManager.class);
         if (searchManager != null) {
@@ -5003,6 +5010,20 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             if (statusBar != null) {
                 statusBar.startAssist(args);
             }
+        }
+    }
+
+    private boolean isCircleToSearchEnabled() {
+        if (Settings.Secure.getIntForUser(mContext.getContentResolver(),
+                "search_press_hold_nav_handle_enabled", 1, UserHandle.USER_CURRENT) != 1) {
+            return false;
+        }
+        try {
+            mContext.getPackageManager().getPackageInfo(
+                    "com.google.android.googlequicksearchbox", 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
         }
     }
 

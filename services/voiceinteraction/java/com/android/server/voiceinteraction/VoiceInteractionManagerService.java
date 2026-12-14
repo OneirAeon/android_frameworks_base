@@ -2041,9 +2041,10 @@ public class VoiceInteractionManagerService extends SystemService {
                     try {
                         Intent launchIntent = getContextualSearchIntent(args);
                         if (launchIntent != null) {
-                            Slog.d(TAG, "showSessionForActiveService: Handed over to contextual search helper.");
+                            Slog.i(TAG, "showSessionForActiveService: Launching contextual search helper");
                             return startContextualSearch(launchIntent);
                         }
+                        Slog.i(TAG, "showSessionForActiveService: Contextual search helper unavailable, falling back to VIS");
                     } finally {
                         Binder.restoreCallingIdentity(caller);
                     }
