@@ -311,11 +311,16 @@ public final class AttestationConfigService extends SystemService {
                         if (!value.equals("0") && !value.equals("1")) {
                             throw new IllegalArgumentException("Enable must be 0 or 1");
                         }
-                        if (value.equals("1") && next.optString(
-                                kind.equals("pif_enabled") ? "pif_config"
-                                        : kind.equals("ts_enabled") ? "ts_keybox"
-                                        : "gameprops_config", "").isEmpty()) {
-                            throw new IllegalArgumentException("Import configuration first");
+                        if (value.equals("1")) {
+                            boolean missing = kind.equals("pif_enabled")
+                                    ? next.optString("pif_config", "").isEmpty()
+                                    : kind.equals("ts_enabled")
+                                            ? (next.optString("ts_keybox", "").isEmpty()
+                                                    && next.optString("duck_keybox", "").isEmpty())
+                                            : next.optString("gameprops_config", "").isEmpty();
+                            if (missing) {
+                                throw new IllegalArgumentException("Import configuration first");
+                            }
                         }
                         next.put(kind, value.equals("1"));
                         break;

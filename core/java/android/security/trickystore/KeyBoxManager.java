@@ -370,18 +370,31 @@ public class KeyBoxManager {
         String sigAlgorithm = "EC".equals(algorithm) ? "SHA256withECDSA" : "SHA256withRSA";
         byte[] challenge = new byte[32];
         new SecureRandom().nextBytes(challenge);
-        Signature signer = "EC".equals(algorithm)
-                ? Signature.getInstance(sigAlgorithm, new BouncyCastleProvider())
-                : Signature.getInstance(sigAlgorithm);
-        signer.initSign(privateKey);
-        signer.update(challenge);
-        byte[] signature = signer.sign();
-        Signature verifier = "EC".equals(algorithm)
-                ? Signature.getInstance(sigAlgorithm, new BouncyCastleProvider())
-                : Signature.getInstance(sigAlgorithm);
-        verifier.initVerify(publicKey);
-        verifier.update(challenge);
-        if (!verifier.verify(signature)) {
+        byte[] signature;
+        try {
+            Signature signer = Signature.getInstance(sigAlgorithm);
+            signer.initSign(privateKey);
+            signer.update(challenge);
+            signature = signer.sign();
+        } catch (Exception primary) {
+            Signature signer = Signature.getInstance(sigAlgorithm, new BouncyCastleProvider());
+            signer.initSign(privateKey);
+            signer.update(challenge);
+            signature = signer.sign();
+        }
+        boolean verified;
+        try {
+            Signature verifier = Signature.getInstance(sigAlgorithm);
+            verifier.initVerify(publicKey);
+            verifier.update(challenge);
+            verified = verifier.verify(signature);
+        } catch (Exception primary) {
+            Signature verifier = Signature.getInstance(sigAlgorithm, new BouncyCastleProvider());
+            verifier.initVerify(publicKey);
+            verifier.update(challenge);
+            verified = verifier.verify(signature);
+        }
+        if (!verified) {
             throw new java.security.InvalidKeyException(
                     "Private key does not correspond to keybox certificate");
         }
