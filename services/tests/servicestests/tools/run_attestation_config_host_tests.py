@@ -76,7 +76,6 @@ def integration_guards(root, service):
     assert "UserHandle.getUserId(uid) == userId" in restart
     stored = method(service, "private static void validateStored(")
     assert "checkStoredKeybox(config, \"ts_keybox\"" in stored
-    assert "checkStoredKeybox(config, \"duck_keybox\"" in stored
     check = method(service, "private static void checkStoredKeybox(")
     assert check.index("keyboxExpired(xml)") < check.index("KeyBoxManager.validate(xml)")
     expired = method(service, "private static boolean keyboxExpired(")

@@ -70,8 +70,9 @@ public class AttestationConfigTest {
                 new String[]{"org.test.auto", "org.test.leaf"}));
         assertFalse(AttestationConfig.allows(parsed,
                 new String[]{"org.test.auto", "org.test.skip"}));
-        assertFalse(AttestationConfig.allows(parsed,
+        assertTrue(AttestationConfig.allows(parsed,
                 new String[]{"org.test.auto", "org.test.unlisted"}));
+        assertFalse(AttestationConfig.allows(parsed, new String[]{"org.test.unlisted"}));
         assertFalse(AttestationConfig.allows(parsed, new String[0]));
         assertFalse(AttestationConfig.allows(parsed, null));
     }
@@ -90,7 +91,10 @@ public class AttestationConfigTest {
     @Test
     public void pifRejectsUnlistedSharedUidPackages() {
         assertTrue(AttestationConfig.allowsPif(new String[]{"com.google.android.gms"}));
+        assertTrue(AttestationConfig.allowsPif(
+                new String[]{"com.google.android.gsf", "com.google.android.gms"}));
         assertTrue(AttestationConfig.allowsPif(new String[]{"com.android.vending"}));
+        assertFalse(AttestationConfig.allowsPif(new String[]{"com.google.android.gsf"}));
         assertFalse(AttestationConfig.allowsPif(new String[]{"com.google.android.gms", "org.test"}));
         assertFalse(AttestationConfig.allowsPif(new String[]{"com.google.android.gms.fake"}));
         assertFalse(AttestationConfig.allowsPif(new String[]{null}));

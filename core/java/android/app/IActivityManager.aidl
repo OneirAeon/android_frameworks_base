@@ -989,9 +989,4 @@ interface IActivityManager {
     String getSpoofTrickyStoreTarget();
     String getSpoofTrickyStoreKeyBox();
     String getSpoofTrickyStorePatch();
-
-    // Device RKP (Duck) provisioning; privileged access is enforced in system_server.
-    Bundle getDuckRkpState();
-    void setDuckRkpEnabled(boolean enabled);
-    void provisionDuckRkp();
 }

@@ -33,6 +33,36 @@ final class AttestationConfig {
     static final int KEYBOX_LIMIT = 256 * 1024;
     private static final Pattern PACKAGE = Pattern.compile(
             "[a-zA-Z][a-zA-Z0-9_]*(?:\\.[a-zA-Z][a-zA-Z0-9_]*)+");
+    private static final Set<String> PIF_SHARED_SIBLINGS = Set.of(
+            "com.google.android.gms",
+            "com.google.android.gsf",
+            "com.google.android.gsf.login",
+            "com.google.android.backuptransport",
+            "com.android.vending");
+    static final String DEFAULT_TS_TARGETS = String.join("\n",
+            "com.android.vending",
+            "com.google.android.gsf",
+            "com.google.android.gms",
+            "com.google.android.contactkeys",
+            "com.google.android.ims",
+            "com.google.android.safetycore",
+            "com.google.android.apps.walletnfcrel",
+            "com.google.android.apps.nbu.paisa.user",
+            "com.revolut.revolut!",
+            "io.github.qwq233.keyattestation?",
+            "io.github.vvb2060.keyattestation?",
+            "io.github.vvb2060.mahoshojo?",
+            "icu.nullptr.nativetest?",
+            "com.reveny.nativecheck?",
+            "com.zhenxi.hunter?",
+            "com.android.nativetest?",
+            "io.liankong.riskdetector?",
+            "luna.safe.luna?",
+            "com.eltavine.duckdetector?",
+            "com.rem01gaming.disclosure?",
+            "wu.keyChain.test?",
+            "com.kikyps.crackme?",
+            "com.chunqiunativecheck?") + "\n";
 
     private AttestationConfig() {}
 
@@ -146,21 +176,27 @@ final class AttestationConfig {
 
     static boolean allowsPif(String[] packages) {
         if (packages == null || packages.length == 0) return false;
+        boolean hasPrimary = false;
         for (String pkg : packages) {
-            if (!"com.google.android.gms".equals(pkg) && !"com.android.vending".equals(pkg)) {
+            if (pkg == null || !PIF_SHARED_SIBLINGS.contains(pkg)) {
                 return false;
             }
+            if ("com.google.android.gms".equals(pkg) || "com.android.vending".equals(pkg)) {
+                hasPrimary = true;
+            }
         }
-        return true;
+        return hasPrimary;
     }
 
     static boolean allows(Map<String, Character> targets, String[] packages) {
         if (packages == null || packages.length == 0) return false;
-        // A shared UID can read any data given to its sibling packages.
+        // Allow a UID if at least one package is targeted and none is explicitly skipped.
+        boolean matched = false;
         for (String pkg : packages) {
             Character mode = targets.get(pkg);
-            if (mode == null || mode == '-') return false;
+            if (mode != null && mode == '-') return false;
+            if (mode != null) matched = true;
         }
-        return true;
+        return matched;
     }
 }
