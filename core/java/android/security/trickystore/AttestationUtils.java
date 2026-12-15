@@ -427,17 +427,10 @@ public final class AttestationUtils {
             // device cannot reproduce.
             return Math.max(100, Math.min(halVersion * 100, 300));
         }
-        // Legacy Keymaster HIDL backend (no KeyMint AIDL HAL): when signing with
-        // an RKP (Droid CA) keybox, align to KeyMint 3.0 (300, below the 400
-        // MODULE_HASH gate) because RKP chains only exist on KeyMint devices.
-        // For legacy factory keyboxes, report the real pre-KeyMint HIDL version.
-        try {
-            KeyBoxManager kbm = TrickyStoreService.getInstance().getKeyBoxManager();
-            if (kbm != null && kbm.hasRkpKeybox()) {
-                return 300;
-            }
-        } catch (Throwable ignored) {
-        }
+        // Legacy Keymaster HIDL backend (no KeyMint AIDL HAL): report its
+        // pre-KeyMint attestation version so the key is read as Keymaster, not a
+        // modern KeyMint whose crypto contract (MGF1 digests, etc.) the TEE
+        // cannot honour.
         final int hidlKm = getKeymasterHidlVersion();
         if (hidlKm >= 40) return 4;
         if (hidlKm >= 30) return 3;
