@@ -6539,6 +6539,12 @@ public final class Settings {
         public static final String QS_PANEL_STYLE = "qs_panel_style";
 
         /**
+         * Whether to use split notification shade in landscape on phones.
+         * @hide
+         */
+        public static final String QS_SPLIT_SHADE_LANDSCAPE = "qs_split_shade_landscape";
+
+        /**
          * @hide
          */
         public static final String QS_LAYOUT_COLUMNS_LANDSCAPE = "qs_layout_columns_landscape";

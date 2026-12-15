@@ -15,7 +15,10 @@
  */
 package com.android.systemui.statusbar.policy
 
+import android.content.Context
 import android.content.res.Resources
+import android.os.UserHandle
+import android.provider.Settings
 import com.android.systemui.res.R
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.flags.FeatureFlags
@@ -24,18 +27,32 @@ import javax.inject.Inject
 
 /**
  * Source of truth for split shade state: should or should not use split shade based on orientation,
- * screen width, and flags.
+ * screen width, flags, and user preference.
  */
 @SysUISingleton
-class SplitShadeStateControllerImpl @Inject constructor(private val featureFlags: FeatureFlags) :
-    SplitShadeStateController {
+class SplitShadeStateControllerImpl @Inject constructor(
+    private val context: Context,
+    private val featureFlags: FeatureFlags,
+) : SplitShadeStateController {
     /**
      * Returns true if the device should use the split notification shade. Based on orientation,
-     * screen width, and flags.
+     * screen width, flags, and the qs_split_shade_landscape user toggle.
      */
     override fun shouldUseSplitNotificationShade(resources: Resources): Boolean {
-        return (resources.getBoolean(R.bool.config_use_split_notification_shade) ||
-            (featureFlags.isEnabled(Flags.LOCKSCREEN_ENABLE_LANDSCAPE) &&
-                resources.getBoolean(R.bool.force_config_use_split_notification_shade)))
+        if (resources.getBoolean(R.bool.config_use_split_notification_shade)) {
+            return true
+        }
+        if (resources.getBoolean(R.bool.force_config_use_split_notification_shade)) {
+            if (featureFlags.isEnabled(Flags.LOCKSCREEN_ENABLE_LANDSCAPE)) {
+                return true
+            }
+            return Settings.System.getIntForUser(
+                context.contentResolver,
+                Settings.System.QS_SPLIT_SHADE_LANDSCAPE,
+                1,
+                UserHandle.USER_CURRENT,
+            ) != 0
+        }
+        return false
     }
 }

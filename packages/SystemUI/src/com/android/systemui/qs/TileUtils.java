@@ -34,15 +34,33 @@ public class TileUtils {
                 && res.getBoolean(R.bool.is_small_screen_landscape);
     }
 
-    public static int getQSColumnsCount(Context context) {
+    public static boolean isSplitShadeLandscape(Context context) {
         Resources res = context.getResources();
-        int columns = useSmallLandscapeLockscreenResources(res)
-                ? res.getInteger(R.integer.small_land_lockscreen_quick_settings_num_columns)
-                : res.getInteger(R.integer.quick_settings_num_columns);
-        return getQSColumnsCount(context, columns);
+        if (res.getConfiguration().orientation != Configuration.ORIENTATION_LANDSCAPE) {
+            return false;
+        }
+        if (res.getBoolean(R.bool.config_use_split_notification_shade)) {
+            return true;
+        }
+        return res.getBoolean(R.bool.force_config_use_split_notification_shade)
+                && Settings.System.getIntForUser(
+                        context.getContentResolver(),
+                        Settings.System.QS_SPLIT_SHADE_LANDSCAPE,
+                        1, UserHandle.USER_CURRENT) != 0;
     }
 
-    private static int getQSColumnsCount(Context context, int resourceCount) {
+    public static int getQSColumnsCount(Context context) {
+        Resources res = context.getResources();
+        boolean splitSmallLandscape = isSplitShadeLandscape(context)
+                && res.getBoolean(R.bool.is_small_screen_landscape);
+        int columns = (useSmallLandscapeLockscreenResources(res) || splitSmallLandscape)
+                ? res.getInteger(R.integer.small_land_lockscreen_quick_settings_num_columns)
+                : res.getInteger(R.integer.quick_settings_num_columns);
+        return getQSColumnsCount(context, columns, splitSmallLandscape);
+    }
+
+    private static int getQSColumnsCount(Context context, int resourceCount,
+            boolean splitSmallLandscape) {
         final int QS_COLUMNS_MIN = 2;
         final Resources res = context.getResources();
         int value = QS_COLUMNS_MIN;
@@ -54,6 +72,10 @@ public class TileUtils {
             value = Settings.System.getIntForUser(
                     context.getContentResolver(), Settings.System.QS_LAYOUT_COLUMNS_LANDSCAPE,
                     resourceCount, UserHandle.USER_CURRENT);
+            if (splitSmallLandscape) {
+                int maxSplitCols = getQSTileLabelHide(context) ? 4 : 3;
+                value = Math.min(value, maxSplitCols);
+            }
         }
         return Math.max(QS_COLUMNS_MIN, value);
     }

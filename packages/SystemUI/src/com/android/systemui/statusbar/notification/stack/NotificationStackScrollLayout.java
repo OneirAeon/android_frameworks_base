@@ -1164,7 +1164,9 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
             Log.v(TAG, "updateSidePadding: " + mLastUpdateSidePaddingDumpString);
         }
 
-        if (viewWidth == 0 || !mSkinnyNotifsInLandscape) {
+        final boolean splitShade = mSplitShadeStateController != null
+                && mSplitShadeStateController.shouldUseSplitNotificationShade(getResources());
+        if (viewWidth == 0 || !mSkinnyNotifsInLandscape || splitShade) {
             mSidePaddings = mMinimumPaddings;
             return;
         }
