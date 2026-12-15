@@ -738,22 +738,8 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
                     hardwareMetadata = iSecurityLevel.generateKey(descriptor,
                             mAttestKeyDescriptor, arguments, flags, additionalEntropy);
                 } catch (KeyStoreException e) {
-                    if (e.getErrorCode() == KeymasterDefs.KM_ERROR_CANNOT_ATTEST_IDS
-                            && mSpec.isDevicePropertiesAttestationIncluded()) {
-                        try {
-                            Log.w(TAG, "Hardware ID attestation rejected (-66); retrying without device properties");
-                            hardwareMetadata = iSecurityLevel.generateKey(descriptor,
-                                    mAttestKeyDescriptor,
-                                    constructKeyGenerationArgumentsWithoutDeviceProps(),
-                                    flags, additionalEntropy);
-                        } catch (KeyStoreException retryEx) {
-                            Log.w(TAG, "Hardware retry without device properties failed; falling back to "
-                                    + "software keybox for " + mEntryAlias, retryEx);
-                        }
-                    } else {
-                        Log.w(TAG, "Hardware key generation failed; falling back to "
-                                + "software keybox for " + mEntryAlias, e);
-                    }
+                    Log.w(TAG, "Hardware key generation failed; falling back to "
+                            + "software keybox for " + mEntryAlias, e);
                 }
                 if (hardwareMetadata == null || hardwareMetadata.certificate == null) {
                     Log.i(TAG, "Hardware produced no usable attestation; using "
@@ -828,26 +814,6 @@ public abstract class AndroidKeyStoreKeyPairGeneratorSpi extends KeyPairGenerato
                 Log.w(TAG, "Failed to delete hardware key before software fallback", e);
             }
         }
-    }
-
-    private Collection<KeyParameter> constructKeyGenerationArgumentsWithoutDeviceProps()
-            throws DeviceIdAttestationException, IllegalArgumentException,
-            InvalidAlgorithmParameterException {
-        List<KeyParameter> filtered = new ArrayList<>();
-        for (KeyParameter param : constructKeyGenerationArguments()) {
-            switch (param.tag) {
-                case Tag.ATTESTATION_ID_BRAND:
-                case Tag.ATTESTATION_ID_DEVICE:
-                case Tag.ATTESTATION_ID_PRODUCT:
-                case Tag.ATTESTATION_ID_MANUFACTURER:
-                case Tag.ATTESTATION_ID_MODEL:
-                    break;
-                default:
-                    filtered.add(param);
-                    break;
-            }
-        }
-        return filtered;
     }
 
     private KeyMetadata rewriteGeneratedCertificate(KeyDescriptor descriptor,
