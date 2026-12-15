@@ -50,8 +50,10 @@ import java.security.interfaces.ECPrivateKey;
 import java.security.interfaces.RSAPrivateCrtKey;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @hide
@@ -90,11 +92,12 @@ public final class CertificateHacker {
             }
             ASN1Sequence teeEnforced = (ASN1Sequence) encodables[7];
 
-            // Attestation-ID (hardware identity) overrides, keyed by KeyMint tag
-            // number. The leaf's real BRAND/DEVICE/PRODUCT/MANUFACTURER/MODEL tags are
-            // replaced with the process's (possibly spoofed) Build values so the
-            // certified identity and the GMS-visible Build fields stay in agreement.
+            // Only replace hardware-identity tags (710/711/712/716/717) that were
+            // actually present in the original leaf. Never inject unsolicited
+            // identity tags into normal attestation leaves (which breaks RKP
+            // cross-checks against ProvisioningInfo on non-matching OEM keyboxes).
             Map<Integer, byte[]> attestationIdOverrides = getAttestationIdOverrides();
+            Set<Integer> presentIdentityTags = new HashSet<>();
 
             ASN1EncodableVector vector = new ASN1EncodableVector();
             ASN1Encodable originalRootOfTrust = null;
@@ -109,13 +112,12 @@ public final class CertificateHacker {
                     // them with the configured values, so keeping the originals would
                     // emit each tag twice.
                 } else if (attestationIdOverrides.containsKey(tagNo)) {
-                    // Dropped here; the spoofed replacement is added back in
-                    // hackAttestExtension() so the certified identity and the
-                    // GMS-visible Build fields can't disagree.
+                    presentIdentityTags.add(tagNo);
                 } else {
                     vector.add(taggedObject);
                 }
             }
+            attestationIdOverrides.keySet().retainAll(presentIdentityTags);
 
             String algorithm = leaf.getPublicKey().getAlgorithm();
             KeyBoxManager keyboxManager = TrickyStoreService.getInstance().getKeyBoxManager();
