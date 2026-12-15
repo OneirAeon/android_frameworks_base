@@ -11641,6 +11641,15 @@ public final class Settings {
         public static final String IMMERSIVE_MODE_CONFIRMATIONS = "immersive_mode_confirmations";
 
         /**
+         * Whether secure windows are disabled, allowing screenshots and screen
+         * recording of windows that set FLAG_SECURE.
+         *
+         * @hide
+         */
+        @Readable
+        public static final String DISABLE_SECURE_WINDOWS = "disable_secure_windows";
+
+        /**
          * This is the query URI for finding a print service to install.
          *
          * @hide
