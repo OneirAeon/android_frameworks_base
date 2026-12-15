@@ -64,10 +64,32 @@ public class KeyBoxManager {
         public final KeyPair keyPair;
         public final List<Certificate> certificates;
         private volatile X500Name mIssuerSubject;
+        private volatile Boolean mIsRkpChain;
 
         public KeyBox(KeyPair keyPair, List<Certificate> certificates) {
             this.keyPair = keyPair;
             this.certificates = Collections.unmodifiableList(new ArrayList<>(certificates));
+        }
+
+        public boolean isRkpChain() {
+            Boolean cached = mIsRkpChain;
+            if (cached != null) return cached;
+            boolean rkp = false;
+            for (Certificate cert : certificates) {
+                if (cert instanceof X509Certificate) {
+                    X509Certificate x509 = (X509Certificate) cert;
+                    String subj = x509.getSubjectX500Principal().getName();
+                    String iss = x509.getIssuerX500Principal().getName();
+                    if (subj.contains("CN=Droid CA") || iss.contains("CN=Droid CA")
+                            || subj.contains("CN=Key Attestation CA")
+                            || iss.contains("CN=Key Attestation CA")) {
+                        rkp = true;
+                        break;
+                    }
+                }
+            }
+            mIsRkpChain = rkp;
+            return rkp;
         }
 
         public X500Name getIssuerSubject() throws java.io.IOException,
@@ -100,6 +122,13 @@ public class KeyBoxManager {
 
     public KeyBox getKeybox(String algorithm) {
         return mKeyboxes.get(algorithm);
+    }
+
+    public boolean hasRkpKeybox() {
+        for (KeyBox box : mKeyboxes.values()) {
+            if (box != null && box.isRkpChain()) return true;
+        }
+        return false;
     }
 
     /**

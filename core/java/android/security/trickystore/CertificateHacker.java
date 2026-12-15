@@ -170,7 +170,8 @@ public final class CertificateHacker {
                     signatureAlgorithm, keybox.keyPair.getPrivate());
 
             Extension hackedExtension = hackAttestExtension(
-                originalRootOfTrust, vector, encodables, attestationIdOverrides, packages);
+                originalRootOfTrust, vector, encodables, attestationIdOverrides,
+                packages, keybox.isRkpChain());
 
             // Keep the leaf's original extension order (KeyUsage, then attestation)
             // instead of moving the attestation extension to the front.
@@ -362,7 +363,8 @@ public final class CertificateHacker {
             ASN1EncodableVector vector,
             ASN1Encodable[] originalEncodables,
             Map<Integer, byte[]> attestationIdOverrides,
-            String[] packages) throws Exception {
+            String[] packages,
+            boolean isRkpChain) throws Exception {
 
         byte[] bootKey = rootOfTrustOctet(originalRootOfTrust, 0);
         if (AttestationUtils.isNullOrZeroBootKey(bootKey)) {
@@ -375,8 +377,10 @@ public final class CertificateHacker {
         }
 
         // Older Keymaster versions encode RootOfTrust without verifiedBootHash.
-        // Keep the original layout instead of unconditionally adding a fourth field.
-        boolean hasBootHash = !(originalRootOfTrust instanceof ASN1Sequence)
+        // Keep the original layout for legacy keyboxes, but always include
+        // verifiedBootHash when upgrading a pre-KeyMint leaf to KeyMint 3.0 RKP.
+        boolean hasBootHash = isRkpChain
+                || !(originalRootOfTrust instanceof ASN1Sequence)
                 || ((ASN1Sequence) originalRootOfTrust).size() >= 4;
 
         ASN1EncodableVector rot = new ASN1EncodableVector();
@@ -405,8 +409,7 @@ public final class CertificateHacker {
             new ASN1Integer(AttestationUtils.getOsVersion())));
         ordered.put(704, new DERTaggedObject(704, hackedRootOfTrust));
 
-        // Re-add any hardware identity tags dropped in hackCertificateChain().
-        // Empty in this build (see getAttestationIdOverrides()).
+        // Re-add only the hardware identity tags that were present in the original leaf.
         for (Map.Entry<Integer, byte[]> entry : attestationIdOverrides.entrySet()) {
             ordered.put(entry.getKey(), new DERTaggedObject(true, entry.getKey(),
                 new DEROctetString(entry.getValue())));
@@ -415,6 +418,18 @@ public final class CertificateHacker {
         ASN1EncodableVector orderedVector = new ASN1EncodableVector();
         for (ASN1Encodable e : ordered.values()) {
             orderedVector.add(e);
+        }
+
+        if (isRkpChain && originalEncodables.length >= 3) {
+            // RKP (Droid CA) chains only exist on KeyMint devices. When re-signing
+            // a legacy Keymaster 3.0/4.0/4.1 leaf (attestationVersion < 100) or a
+            // KeyMint 4.0+ leaf (>= 400, module-hash gated) under an RKP keybox,
+            // align attestationVersion and keyMintVersion to KeyMint 3.0 (300).
+            int origAttestVer = ASN1Integer.getInstance(originalEncodables[0]).getValue().intValue();
+            if (origAttestVer < 100 || origAttestVer >= 400) {
+                originalEncodables[0] = new ASN1Integer(300);
+                originalEncodables[2] = new ASN1Integer(300);
+            }
         }
 
         DERSequence hackedEnforced = new DERSequence(orderedVector);
