@@ -630,13 +630,17 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
 
     private void updateShowPercentLegacy() {
         boolean isA16 = mBatteryStyle == BATTERY_STYLE_LANDSCAPE_A16;
-        boolean drawPercentInside = mShowBatteryPercent == 1
-                                    && (isA16 || !isCharging())
-                                    && !mBatteryStateUnknown
-                                    && mShowPercentMode != MODE_ON;
+        // A16 draws the percent as glyphs inside the pill, so forced percent (keyguard charging)
+        // must stay inside there instead of adding the external text view.
+        boolean drawPercentInside = !mBatteryStateUnknown
+                                    && ((mShowBatteryPercent == 1
+                                            && (isA16 || !isCharging())
+                                            && mShowPercentMode != MODE_ON)
+                                        || (isA16 && mShowPercentMode == MODE_ON));
         boolean showPercent = mShowBatteryPercent >= 2
                                     || mBatteryStyle == BATTERY_STYLE_TEXT
-                                    || mShowPercentMode == MODE_ON;
+                                    || (mShowPercentMode == MODE_ON
+                                            && !(isA16 && drawPercentInside));
         showPercent = showPercent && !mBatteryStateUnknown
                                     && mBatteryStyle != BATTERY_STYLE_HIDDEN;
 
