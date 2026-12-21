@@ -842,6 +842,31 @@ public class ResolverActivity extends Activity implements
                 && (UserHandle.myUserId() == getCloneProfileUserHandle().getIdentifier());
     }
 
+    private boolean hasCloneProfileTargetInActiveList() {
+        final UserHandle cloneUserHandle = getCloneProfileUserHandle();
+        if (cloneUserHandle == null) {
+            return false;
+        }
+        final ResolverListAdapter activeAdapter = mMultiProfilePagerAdapter.getActiveListAdapter();
+        if (activeAdapter == null) {
+            return true;
+        }
+        final List<ResolvedComponentInfo> resolveList = activeAdapter.getUnfilteredResolveList();
+        if (resolveList == null) {
+            return true;
+        }
+        for (int i = 0; i < resolveList.size(); i++) {
+            final ResolvedComponentInfo rci = resolveList.get(i);
+            for (int j = 0; j < rci.getCount(); j++) {
+                final ResolveInfo info = rci.getResolveInfoAt(j);
+                if (info != null && cloneUserHandle.equals(info.userHandle)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     protected final boolean isLaunchedAsPrivateProfile() {
         return getPrivateProfileUserHandle() != null
                 && (UserHandle.myUserId() == getPrivateProfileUserHandle().getIdentifier());
@@ -1247,11 +1272,13 @@ public class ResolverActivity extends Activity implements
             mAlwaysButton.setEnabled(false);
             return;
         }
-        // In case of clonedProfile being active, we do not allow the 'Always' option in the
-        // disambiguation dialog of Personal Profile as the package manager cannot distinguish
-        // between cross-profile preferred activities.
+        // In case of clonedProfile being active, only disable the 'Always' option in the
+        // disambiguation dialog of Personal Profile when the current resolution involves the
+        // clone profile, as the package manager cannot distinguish between cross-profile
+        // preferred activities. Non-cloned personal intents remain unaffected.
         if (hasCloneProfile() && !mMultiProfilePagerAdapter
-                .getCurrentUserHandle().equals(mWorkProfileUserHandle)) {
+                .getCurrentUserHandle().equals(mWorkProfileUserHandle)
+                && (isLaunchedAsCloneProfile() || hasCloneProfileTargetInActiveList())) {
             mAlwaysButton.setEnabled(false);
             return;
         }
@@ -1263,8 +1290,10 @@ public class ResolverActivity extends Activity implements
             if (ri == null) {
                 Log.e(TAG, "Invalid position supplied to setAlwaysButtonEnabled");
                 return;
-            } else if (ri.targetUserId != UserHandle.USER_CURRENT) {
+            } else if (ri.targetUserId != UserHandle.USER_CURRENT
+                    || (hasCloneProfile() && getCloneProfileUserHandle().equals(ri.userHandle))) {
                 Log.e(TAG, "Attempted to set selection to resolve info for another user");
+                mAlwaysButton.setEnabled(false);
                 return;
             } else {
                 enabled = true;
