@@ -636,7 +636,8 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
                                     && ((mShowBatteryPercent == 1
                                             && (isA16 || !isCharging())
                                             && mShowPercentMode != MODE_ON)
-                                        || (isA16 && mShowPercentMode == MODE_ON));
+                                        || (isA16 && mShowPercentMode == MODE_ON
+                                            && mShowBatteryPercent < 2));
         boolean showPercent = mShowBatteryPercent >= 2
                                     || mBatteryStyle == BATTERY_STYLE_TEXT
                                     || (mShowPercentMode == MODE_ON
