@@ -21,13 +21,17 @@ import androidx.compose.ui.unit.dp
 
 object SettingsDimension {
     val paddingTiny = 2.dp
+    // Kept at 4.dp so SettingsCard dismiss icon (24.dp IconButton) retains a 16.dp glyph.
     val paddingSmall = 4.dp
+    val paddingLarge = 16.dp
+    val paddingExtraLarge = 24.dp
 
     val itemIconSize = 24.dp
+    val itemIconContainerSizeSmall = 40.dp
     val itemIconContainerSize = 72.dp
-    val itemPaddingStart = 24.dp
-    val itemPaddingEnd = 16.dp
-    val itemPaddingVertical = 16.dp
+    val itemPaddingStart = paddingLarge
+    val itemPaddingEnd = paddingLarge
+    val itemPaddingVertical = 12.dp
     val itemPadding = PaddingValues(
         start = itemPaddingStart,
         top = itemPaddingVertical,
@@ -44,7 +48,19 @@ object SettingsDimension {
         bottom = itemPaddingVertical,
     )
     val itemPaddingAround = 8.dp
-    val itemDividerHeight = 32.dp
+    val itemDividerHeight = 40.dp
+
+    /** Minimum height for expressive preference rows inside a segmented card. */
+    val preferenceMinHeight = 72.dp
+
+    /** Expressive spacing and radius tokens for [com.android.settingslib.spa.widget.ui.Category]. */
+    val categoryCornerRadius = 20.dp
+    val categoryItemGap = paddingTiny
+    val categoryPaddingHorizontal = paddingLarge
+    val categoryPaddingVertical = itemPaddingAround
+    val categoryTitlePaddingHorizontal = itemPaddingAround
+    val categoryTitlePaddingTop = 20.dp
+    val categoryTitlePaddingBottom = itemPaddingAround
 
     val iconLarge = 48.dp
 

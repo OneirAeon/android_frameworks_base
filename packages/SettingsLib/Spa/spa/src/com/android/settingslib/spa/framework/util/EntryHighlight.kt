@@ -24,14 +24,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import com.android.settingslib.spa.framework.common.LocalEntryDataProvider
+import com.android.settingslib.spa.framework.theme.SettingsShape
+import com.android.settingslib.spa.framework.theme.SettingsTheme
+import com.android.settingslib.spa.widget.ui.LocalIsInCategory
+
+internal val LocalEntryIsHighlighted = staticCompositionLocalOf { false }
 
 @Composable
 internal fun EntryHighlight(content: @Composable () -> Unit) {
@@ -42,19 +51,43 @@ internal fun EntryHighlight(content: @Composable () -> Unit) {
         localHighlighted = entryIsHighlighted
     }
 
+    if (LocalIsInCategory.current) {
+        CompositionLocalProvider(LocalEntryIsHighlighted provides localHighlighted) {
+            content()
+        }
+    } else {
+        val backgroundColor by animateColorAsState(
+            targetValue = when {
+                localHighlighted -> MaterialTheme.colorScheme.surfaceVariant
+                else -> Color.Transparent
+            },
+            animationSpec = repeatable(
+                iterations = 3,
+                animation = tween(durationMillis = 500),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "BackgroundColorAnimation",
+        )
+        Box(modifier = Modifier.background(color = backgroundColor)) {
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun Modifier.spaCategoryItemBackground(
+    isHighlighted: Boolean,
+    shape: Shape = SettingsShape.CornerExtraSmall,
+): Modifier {
+    val baseColor = SettingsTheme.colorScheme.surfaceBright
     val backgroundColor by animateColorAsState(
-        targetValue = when {
-            localHighlighted -> MaterialTheme.colorScheme.surfaceVariant
-            else -> Color.Transparent
-        },
+        targetValue = if (isHighlighted) MaterialTheme.colorScheme.surfaceVariant else baseColor,
         animationSpec = repeatable(
             iterations = 3,
             animation = tween(durationMillis = 500),
             repeatMode = RepeatMode.Restart
         ),
-        label = "BackgroundColorAnimation",
+        label = "CategoryItemBackgroundColorAnimation",
     )
-    Box(modifier = Modifier.background(color = backgroundColor)) {
-        content()
-    }
+    return clip(shape).background(color = backgroundColor)
 }

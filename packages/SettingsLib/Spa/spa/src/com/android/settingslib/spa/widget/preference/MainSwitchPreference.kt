@@ -21,34 +21,48 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.settingslib.spa.framework.theme.SettingsDimension
 import com.android.settingslib.spa.framework.theme.SettingsShape
 import com.android.settingslib.spa.framework.theme.SettingsTheme
+import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
 import com.android.settingslib.spa.framework.util.EntryHighlight
+import com.android.settingslib.spa.widget.ui.LocalIsInCategory
 
 @Composable
 fun MainSwitchPreference(model: SwitchPreferenceModel) {
     EntryHighlight {
+        val checked = model.checked()
         Surface(
-            modifier = Modifier.padding(SettingsDimension.itemPaddingEnd),
-            color = when (model.checked()) {
+            modifier = Modifier.padding(
+                horizontal = SettingsDimension.itemPaddingEnd,
+                vertical = SettingsDimension.itemPaddingAround,
+            ),
+            color = when (checked) {
                 true -> MaterialTheme.colorScheme.primaryContainer
                 else -> MaterialTheme.colorScheme.secondaryContainer
             },
-            shape = SettingsShape.CornerExtraLarge,
+            shape = if (isSpaExpressiveEnabled) {
+                SettingsShape.CornerFull
+            } else {
+                SettingsShape.CornerExtraLarge
+            },
         ) {
-            InternalSwitchPreference(
-                title = model.title,
-                checked = model.checked(),
-                changeable = model.changeable(),
-                onCheckedChange = model.onCheckedChange,
-                paddingStart = 20.dp,
-                paddingEnd = 20.dp,
-                paddingVertical = 18.dp,
-            )
+            // Keep the pill Surface self-contained even if placed inside a Category.
+            CompositionLocalProvider(LocalIsInCategory provides false) {
+                InternalSwitchPreference(
+                    title = model.title,
+                    checked = checked,
+                    changeable = model.changeable(),
+                    onCheckedChange = model.onCheckedChange,
+                    paddingStart = if (isSpaExpressiveEnabled) 24.dp else 20.dp,
+                    paddingEnd = 20.dp,
+                    paddingVertical = if (isSpaExpressiveEnabled) 16.dp else 18.dp,
+                )
+            }
         }
     }
 }

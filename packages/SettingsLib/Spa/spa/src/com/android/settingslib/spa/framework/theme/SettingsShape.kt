@@ -16,13 +16,26 @@
 
 package com.android.settingslib.spa.framework.theme
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 
 object SettingsShape {
+    val CornerFull = CircleShape
+
     val CornerExtraSmall = RoundedCornerShape(4.dp)
+
+    val CornerExtraSmall2 = CornerExtraSmall
 
     val CornerMedium = RoundedCornerShape(12.dp)
 
+    val CornerLarge1 = RoundedCornerShape(16.dp)
+
+    val CornerLarge2 = RoundedCornerShape(20.dp)
+
+    val CornerLarge3 = RoundedCornerShape(24.dp)
+
     val CornerExtraLarge = RoundedCornerShape(28.dp)
+
+    val CornerExtraLarge1 = CornerExtraLarge
 }

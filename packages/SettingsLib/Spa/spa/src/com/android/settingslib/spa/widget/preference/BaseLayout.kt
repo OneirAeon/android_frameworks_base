@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -34,7 +36,14 @@ import androidx.compose.ui.unit.dp
 import com.android.settingslib.spa.framework.theme.SettingsDimension
 import com.android.settingslib.spa.framework.theme.SettingsOpacity.alphaForEnabled
 import com.android.settingslib.spa.framework.theme.SettingsTheme
+import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
+import com.android.settingslib.spa.framework.util.LocalEntryIsHighlighted
+import com.android.settingslib.spa.framework.util.spaCategoryItemBackground
+import com.android.settingslib.spa.widget.ui.LocalIsInCategory
 import com.android.settingslib.spa.widget.ui.SettingsTitle
+
+/** Controls whether [BaseLayout] draws the segmented card background when inside a Category. */
+internal val LocalApplyCategoryCardBackground = staticCompositionLocalOf { true }
 
 @Composable
 internal fun BaseLayout(
@@ -48,9 +57,26 @@ internal fun BaseLayout(
     paddingVertical: Dp = SettingsDimension.itemPaddingVertical,
     widget: @Composable () -> Unit = {},
 ) {
+    val inCategory = LocalIsInCategory.current
+    val applyCardBackground = isSpaExpressiveEnabled && inCategory &&
+        LocalApplyCategoryCardBackground.current
+    val isHighlighted = LocalEntryIsHighlighted.current
+    val cardModifier = if (applyCardBackground) {
+        Modifier.spaCategoryItemBackground(isHighlighted = isHighlighted)
+    } else {
+        Modifier
+    }
     Row(
-        modifier = modifier
+        modifier = cardModifier
+            .then(modifier)
             .fillMaxWidth()
+            .then(
+                if (isSpaExpressiveEnabled && inCategory) {
+                    Modifier.heightIn(min = SettingsDimension.preferenceMinHeight)
+                } else {
+                    Modifier
+                }
+            )
             .padding(end = paddingEnd),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -73,15 +99,28 @@ internal fun BaseIcon(
     modifier: Modifier,
     paddingStart: Dp,
 ) {
-    if (icon != null) {
-        Box(
-            modifier = modifier.size(SettingsDimension.itemIconContainerSize),
-            contentAlignment = Alignment.Center,
-        ) {
-            icon()
+    if (isSpaExpressiveEnabled) {
+        Spacer(modifier = Modifier.width(width = paddingStart))
+        if (icon != null) {
+            Box(
+                modifier = modifier.size(SettingsDimension.itemIconContainerSizeSmall),
+                contentAlignment = Alignment.Center,
+            ) {
+                icon()
+            }
+            Spacer(modifier = Modifier.width(width = 12.dp))
         }
     } else {
-        Spacer(modifier = Modifier.width(width = paddingStart))
+        if (icon != null) {
+            Box(
+                modifier = modifier.size(SettingsDimension.itemIconContainerSize),
+                contentAlignment = Alignment.Center,
+            ) {
+                icon()
+            }
+        } else {
+            Spacer(modifier = Modifier.width(width = paddingStart))
+        }
     }
 }
 

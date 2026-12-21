@@ -17,9 +17,17 @@
 package com.android.settingslib.spa.widget.ui
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
 import com.android.settingslib.spa.framework.util.wrapOnSwitchWithLog
 
 @Composable
@@ -29,12 +37,24 @@ internal fun SettingsSwitch(
     onCheckedChange: ((newChecked: Boolean) -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
+    val thumbContent: (@Composable () -> Unit)? = if (isSpaExpressiveEnabled) {
+        {
+            Icon(
+                imageVector = if (checked == true) Icons.Filled.Check else Icons.Filled.Close,
+                contentDescription = null,
+                modifier = Modifier.size(SwitchDefaults.IconSize),
+            )
+        }
+    } else {
+        null
+    }
     if (checked != null) {
         Switch(
             checked = checked,
             onCheckedChange = wrapOnSwitchWithLog(onCheckedChange),
             enabled = changeable(),
             interactionSource = interactionSource,
+            thumbContent = thumbContent,
         )
     } else {
         Switch(
@@ -42,6 +62,7 @@ internal fun SettingsSwitch(
             onCheckedChange = null,
             enabled = false,
             interactionSource = interactionSource,
+            thumbContent = thumbContent,
         )
     }
 }

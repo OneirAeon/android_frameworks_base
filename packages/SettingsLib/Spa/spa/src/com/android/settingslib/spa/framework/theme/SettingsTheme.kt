@@ -36,13 +36,16 @@ fun SettingsTheme(content: @Composable () -> Unit) {
 
     MaterialTheme(colorScheme = colorScheme, typography = rememberSettingsTypography()) {
         CompositionLocalProvider(
-            LocalColorScheme provides settingsColorScheme(isDarkTheme),
+            LocalColorScheme provides settingsColorScheme,
             LocalContentColor provides MaterialTheme.colorScheme.onSurface,
         ) {
             content()
         }
     }
 }
+
+/** Always-on M3 Expressive mode for Spa Compose widgets on Android 14. */
+internal const val isSpaExpressiveEnabled = true
 
 object SettingsTheme {
     val colorScheme: SettingsColorScheme

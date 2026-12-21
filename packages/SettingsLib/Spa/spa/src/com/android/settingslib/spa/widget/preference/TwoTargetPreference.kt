@@ -24,11 +24,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.android.settingslib.spa.framework.theme.SettingsDimension
 import com.android.settingslib.spa.framework.theme.divider
+import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
+import com.android.settingslib.spa.framework.util.LocalEntryIsHighlighted
+import com.android.settingslib.spa.framework.util.spaCategoryItemBackground
+import com.android.settingslib.spa.widget.ui.LocalIsInCategory
 
 @Composable
 internal fun TwoTargetPreference(
@@ -38,21 +43,29 @@ internal fun TwoTargetPreference(
     icon: @Composable (() -> Unit)? = null,
     widget: @Composable () -> Unit,
 ) {
+    val inCategory = LocalIsInCategory.current
+    val cardModifier = if (isSpaExpressiveEnabled && inCategory) {
+        Modifier.spaCategoryItemBackground(isHighlighted = LocalEntryIsHighlighted.current)
+    } else {
+        Modifier
+    }
     Row(
-        modifier = Modifier
+        modifier = cardModifier
             .fillMaxWidth()
             .padding(end = SettingsDimension.itemPaddingEnd),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.weight(1f)) {
-            Preference(
-                object : PreferenceModel {
-                    override val title = title
-                    override val summary = summary
-                    override val icon = icon
-                    override val onClick = onClick
-                }
-            )
+            CompositionLocalProvider(LocalApplyCategoryCardBackground provides false) {
+                Preference(
+                    object : PreferenceModel {
+                        override val title = title
+                        override val summary = summary
+                        override val icon = icon
+                        override val onClick = onClick
+                    }
+                )
+            }
         }
         PreferenceDivider()
         widget()

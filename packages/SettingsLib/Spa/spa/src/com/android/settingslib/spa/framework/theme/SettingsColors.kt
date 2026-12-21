@@ -16,8 +16,11 @@
 
 package com.android.settingslib.spa.framework.theme
 
+import android.R
 import android.content.Context
 import android.os.Build
+import androidx.annotation.ColorRes
+import androidx.annotation.DoNotInline
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -37,6 +40,9 @@ data class SettingsColorScheme(
     val onSpinnerHeaderContainer: Color = Color.Unspecified,
     val spinnerItemContainer: Color = Color.Unspecified,
     val onSpinnerItemContainer: Color = Color.Unspecified,
+    val surfaceContainer: Color = Color.Unspecified,
+    val surfaceBright: Color = Color.Unspecified,
+    val surfaceContainerHigh: Color = Color.Unspecified,
 )
 
 internal val LocalColorScheme = staticCompositionLocalOf { SettingsColorScheme() }
@@ -68,11 +74,26 @@ internal fun settingsColorScheme(isDarkTheme: Boolean): SettingsColorScheme {
 @VisibleForTesting
 internal fun dynamicLightColorScheme(context: Context): SettingsColorScheme {
     val tonalPalette = dynamicTonalPalette(context)
+    val surfaceContainer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        getSystemColor(context, R.color.system_surface_container_light)
+    } else {
+        tonalPalette.neutral95
+    }
+    val surfaceBright = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        getSystemColor(context, R.color.system_surface_bright_light)
+    } else {
+        tonalPalette.neutral100
+    }
+    val surfaceContainerHigh = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        getSystemColor(context, R.color.system_surface_container_high_light)
+    } else {
+        tonalPalette.neutral90
+    }
     return SettingsColorScheme(
-        background = tonalPalette.neutral95,
+        background = surfaceContainer,
         categoryTitle = tonalPalette.primary40,
-        surface = tonalPalette.neutral99,
-        surfaceHeader = tonalPalette.neutral90,
+        surface = surfaceBright,
+        surfaceHeader = surfaceContainerHigh,
         secondaryText = tonalPalette.neutralVariant30,
         primaryContainer = tonalPalette.primary90,
         onPrimaryContainer = tonalPalette.neutral10,
@@ -80,6 +101,9 @@ internal fun dynamicLightColorScheme(context: Context): SettingsColorScheme {
         onSpinnerHeaderContainer = tonalPalette.neutral10,
         spinnerItemContainer = tonalPalette.secondary90,
         onSpinnerItemContainer = tonalPalette.neutralVariant30,
+        surfaceContainer = surfaceContainer,
+        surfaceBright = surfaceBright,
+        surfaceContainerHigh = surfaceContainerHigh,
     )
 }
 
@@ -95,11 +119,26 @@ internal fun dynamicLightColorScheme(context: Context): SettingsColorScheme {
 @VisibleForTesting
 internal fun dynamicDarkColorScheme(context: Context): SettingsColorScheme {
     val tonalPalette = dynamicTonalPalette(context)
+    val surfaceContainer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        getSystemColor(context, R.color.system_surface_container_dark)
+    } else {
+        tonalPalette.neutral10
+    }
+    val surfaceBright = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        getSystemColor(context, R.color.system_surface_bright_dark)
+    } else {
+        tonalPalette.neutral20
+    }
+    val surfaceContainerHigh = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        getSystemColor(context, R.color.system_surface_container_high_dark)
+    } else {
+        tonalPalette.neutral30
+    }
     return SettingsColorScheme(
-        background = tonalPalette.neutral10,
-        categoryTitle = tonalPalette.primary90,
-        surface = tonalPalette.neutral20,
-        surfaceHeader = tonalPalette.neutral30,
+        background = surfaceContainer,
+        categoryTitle = tonalPalette.primary80,
+        surface = surfaceBright,
+        surfaceHeader = surfaceContainerHigh,
         secondaryText = tonalPalette.neutralVariant80,
         primaryContainer = tonalPalette.secondary90,
         onPrimaryContainer = tonalPalette.neutral10,
@@ -107,6 +146,9 @@ internal fun dynamicDarkColorScheme(context: Context): SettingsColorScheme {
         onSpinnerHeaderContainer = tonalPalette.neutral10,
         spinnerItemContainer = tonalPalette.secondary90,
         onSpinnerItemContainer = tonalPalette.neutralVariant30,
+        surfaceContainer = surfaceContainer,
+        surfaceBright = surfaceBright,
+        surfaceContainerHigh = surfaceContainerHigh,
     )
 }
 
@@ -125,6 +167,9 @@ internal fun darkColorScheme(): SettingsColorScheme {
         onSpinnerHeaderContainer = tonalPalette.neutral10,
         spinnerItemContainer = tonalPalette.secondary90,
         onSpinnerItemContainer = tonalPalette.neutralVariant30,
+        surfaceContainer = tonalPalette.neutral10,
+        surfaceBright = tonalPalette.neutral20,
+        surfaceContainerHigh = tonalPalette.neutral30,
     )
 }
 
@@ -143,5 +188,13 @@ internal fun lightColorScheme(): SettingsColorScheme {
         onSpinnerHeaderContainer = tonalPalette.neutral10,
         spinnerItemContainer = tonalPalette.secondary90,
         onSpinnerItemContainer = tonalPalette.neutralVariant30,
+        surfaceContainer = tonalPalette.neutral95,
+        surfaceBright = tonalPalette.neutral100,
+        surfaceContainerHigh = tonalPalette.neutral90,
     )
+}
+
+@DoNotInline
+private fun getSystemColor(context: Context, @ColorRes id: Int): Color {
+    return Color(context.resources.getColor(id, context.theme))
 }
