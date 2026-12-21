@@ -28,7 +28,7 @@ import com.android.settingslib.widget.preference.topintro.R;
  * The TopIntroPreference shows a text which describe a feature. Gernerally, we expect this
  * preference always shows on the top of screen.
  */
-public class TopIntroPreference extends Preference {
+public class TopIntroPreference extends Preference implements GroupSectionDividerMixin {
 
     public TopIntroPreference(Context context) {
         super(context);

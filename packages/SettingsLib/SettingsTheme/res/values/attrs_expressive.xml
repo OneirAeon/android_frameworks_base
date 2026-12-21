@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (C) 2024 The Android Open Source Project
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <attr name="expressiveSwitchStyle" format="reference" />
+
+    <!-- State value for StateListDrawable, set when a preference has an icon or has its icon
+         space reserved. -->
+    <attr name="state_has_icon_space" format="boolean" />
+
+    <!-- Theme attributes to override Expressive Design Preference styles -->
+    <attr name="expressivePreferenceTheme" format="reference" />
+    <attr name="expressivePreferenceRootLayoutStyle" format="reference" />
+    <attr name="expressivePreferenceWidgetFrameStyle" format="reference" />
+
+    <attr name="expressivePreferenceIconFrameStyle" format="reference" />
+    <attr name="expressivePreferenceIconStyle" format="reference" />
+
+    <attr name="expressivePreferenceTextFrameStyle" format="reference" />
+    <attr name="expressivePreferenceTextFrameTitleStyle" format="reference" />
+    <attr name="expressivePreferenceTextFrameSummaryStyle" format="reference" />
+
+    <attr name="expressiveTwoTargetDividerStyle" format="reference" />
+    <attr name="expressiveTwoTargetDividerImageViewStyle" format="reference" />
+    <attr name="expressiveTwoTargetDividerViewStyle" format="reference" />
+
+    <attr name="expressivePreferenceCategoryTheme" format="reference" />
+    <attr name="expressivePreferenceCategoryRootLayoutStyle" format="reference" />
+    <attr name="expressivePreferenceCategoryRelativeLayoutStyle" format="reference" />
+    <attr name="expressivePreferenceCategoryTitleStyle" format="reference" />
+    <attr name="expressivePreferenceCategorySummaryStyle" format="reference" />
+</resources>

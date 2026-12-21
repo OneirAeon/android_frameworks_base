@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Copyright (C) 2023 The Android Open Source Project
+  Copyright (C) 2024 The Android Open Source Project
 
   Licensed under the Apache License, Version 2.0 (the "License");
   you may not use this file except in compliance with the License.
@@ -13,7 +13,7 @@
   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
   See the License for the specific language governing permissions and
   limitations under the License.
-  -->
+-->
 
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -31,33 +31,27 @@
         android:minHeight="@dimen/settingslib_min_switch_bar_height"
         android:layout_height="wrap_content"
         android:layout_width="match_parent"
-        android:paddingStart="@dimen/settingslib_switchbar_padding_left"
-        android:paddingEnd="@dimen/settingslib_switchbar_padding_right"
-        android:background="@drawable/settingslib_switch_bar_bg">
+        android:paddingStart="@dimen/settingslib_expressive_space_small4"
+        android:paddingEnd="@dimen/settingslib_expressive_space_small3"
+        android:background="@drawable/settingslib_expressive_switch_bar_bg">
 
         <TextView
             android:id="@+id/switch_text"
             android:layout_height="wrap_content"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:layout_marginEnd="@dimen/settingslib_switch_title_margin"
-            android:layout_marginVertical="@dimen/settingslib_switch_title_margin"
+            android:layout_marginEnd="@dimen/settingslib_expressive_space_small1"
+            android:layout_marginVertical="@dimen/settingslib_expressive_space_small1"
             android:layout_gravity="center_vertical"
             android:ellipsize="end"
-            android:textAppearance="?android:attr/textAppearanceListItem"
-            android:hyphenationFrequency="normalFast"
-            android:lineBreakWordStyle="phrase"
-            style="@style/MainSwitchText.Settingslib" />
+            android:textAlignment="viewStart"
+            android:textAppearance="@style/TextAppearance.SettingsLib.TitleMedium.Emphasized"
+            android:textColor="@color/settingslib_expressive_color_main_switch_text" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@android:id/switch_widget"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:background="@null"
-            android:clickable="false"
-            android:focusable="false"
-            android:theme="@style/Theme.Material3.DynamicColors.DayNight" />
+            android:theme="@style/Theme.Material3.DynamicColors.DayNight"
+            style="@style/SettingslibMainSwitchStyle.Expressive" />
     </LinearLayout>
 
 </LinearLayout>
