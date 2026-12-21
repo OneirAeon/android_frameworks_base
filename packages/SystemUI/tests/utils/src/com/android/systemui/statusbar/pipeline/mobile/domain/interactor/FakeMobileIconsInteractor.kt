@@ -81,6 +81,10 @@ class FakeMobileIconsInteractor(
 
     override val isForceHidden = MutableStateFlow(false)
 
+    override val activeMobileDataSubscriptionId = MutableStateFlow<Int?>(null)
+
+    override val isStackedIconEnabled = MutableStateFlow(false)
+
     /** Always returns a new fake interactor */
     override fun getMobileConnectionInteractorForSubId(subId: Int): FakeMobileIconInteractor {
         return FakeMobileIconInteractor(tableLogBuffer).also {

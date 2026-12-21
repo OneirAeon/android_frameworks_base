@@ -23,6 +23,7 @@ import com.android.systemui.flags.FeatureFlagsClassic
 import com.android.systemui.statusbar.phone.StatusBarLocation
 import com.android.systemui.statusbar.pipeline.airplane.domain.interactor.AirplaneModeInteractor
 import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.MobileIconsInteractor
+import com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconModel
 import com.android.systemui.statusbar.pipeline.mobile.ui.MobileViewLogger
 import com.android.systemui.statusbar.pipeline.mobile.ui.VerboseMobileViewLogger
 import com.android.systemui.statusbar.pipeline.mobile.ui.view.ModernStatusBarMobileView
@@ -34,12 +35,22 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** Combined primary + secondary cellular state for the optional Android 16 stacked signal icon. */
+data class StackedMobileIconState(
+    val primarySubId: Int,
+    val secondarySubId: Int,
+    val primary: SignalIconModel.Cellular,
+    val secondary: SignalIconModel.Cellular,
+)
 
 /**
  * View model for describing the system's current mobile cellular connections. The result is a list
@@ -93,6 +104,56 @@ constructor(
             }
             .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
+    val stackedIconState: StateFlow<StackedMobileIconState?> =
+        combine(
+                interactor.isStackedIconEnabled,
+                subscriptionIdsFlow,
+                interactor.activeMobileDataSubscriptionId,
+            ) { enabled, subIds, activeSubId ->
+                if (!enabled || subIds.size != 2) {
+                    null
+                } else {
+                    val ordered = subIds.sortedByDescending { it == activeSubId }
+                    Pair(ordered[0], ordered[1])
+                }
+            }
+            .distinctUntilChanged()
+            .flatMapLatest { pair ->
+                if (pair == null) {
+                    flowOf(null)
+                } else {
+                    val (primarySubId, secondarySubId) = pair
+                    val primaryVm = commonViewModelForSub(primarySubId)
+                    val secondaryVm = commonViewModelForSub(secondarySubId)
+                    combine(
+                        primaryVm.isVisible,
+                        secondaryVm.isVisible,
+                        primaryVm.icon,
+                        secondaryVm.icon,
+                    ) { primaryVisible, secondaryVisible, primaryIcon, secondaryIcon ->
+                        if (
+                            primaryVisible &&
+                                secondaryVisible &&
+                                primaryIcon is SignalIconModel.Cellular &&
+                                secondaryIcon is SignalIconModel.Cellular &&
+                                !primaryIcon.carrierNetworkChange &&
+                                !secondaryIcon.carrierNetworkChange
+                        ) {
+                            StackedMobileIconState(
+                                primarySubId = primarySubId,
+                                secondarySubId = secondarySubId,
+                                primary = primaryIcon,
+                                secondary = secondaryIcon,
+                            )
+                        } else {
+                            null
+                        }
+                    }
+                }
+            }
+            .distinctUntilChanged()
+            .stateIn(scope, SharingStarted.WhileSubscribed(), null)
+
     init {
         scope.launch { subscriptionIdsFlow.collect { invalidateCaches(it) } }
     }
@@ -105,6 +166,7 @@ constructor(
             verboseLogger,
             location,
             scope,
+            stackedIconState,
         )
     }
 

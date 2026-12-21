@@ -6461,6 +6461,14 @@ public final class Settings {
         public static final String SHOW_FOURG_ICON = "show_fourg_icon";
 
         /**
+         * Whether to stack dual-SIM signal bars in Android 16 style
+         * 0 = off (default), 1 = on
+         * @hide
+         */
+        public static final String STATUS_BAR_STACKED_MOBILE_ICON =
+                "status_bar_stacked_mobile_icon";
+
+        /**
          * Whether to control brightness from status bar
          * 0 = 0ff, 1 = on
          * @hide

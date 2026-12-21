@@ -17,11 +17,14 @@
 package com.android.systemui.statusbar.pipeline.mobile.domain.interactor
 
 import android.content.Context
+import android.provider.Settings
 import android.telephony.CarrierConfigManager
 import android.telephony.SubscriptionManager
 import android.telephony.SubscriptionManager.PROFILE_CLASS_PROVISIONING
 import com.android.settingslib.SignalIcon.MobileIconGroup
 import com.android.settingslib.mobile.TelephonyIcons
+import com.android.systemui.Dependency
+import com.android.systemui.common.coroutine.ConflatedCallbackFlow.conflatedCallbackFlow
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.flags.FeatureFlagsClassic
@@ -36,13 +39,16 @@ import com.android.systemui.statusbar.pipeline.mobile.data.repository.MobileConn
 import com.android.systemui.statusbar.pipeline.shared.data.model.ConnectivitySlot
 import com.android.systemui.statusbar.pipeline.shared.data.repository.ConnectivityRepository
 import com.android.systemui.statusbar.policy.data.repository.UserSetupRepository
+import com.android.systemui.tuner.TunerService
 import com.android.systemui.util.CarrierConfigTracker
 import java.lang.ref.WeakReference
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -119,6 +125,14 @@ interface MobileIconsInteractor {
 
     /** True if we're configured to force-hide the hd (VoLTE/VoNR) and false otherwise. */
     val isVoWifiForceHidden: Flow<Boolean>
+
+    /** Active mobile data subscription id, or null if none. */
+    val activeMobileDataSubscriptionId: StateFlow<Int?>
+        get() = MutableStateFlow(null)
+
+    /** True when Android 16 stacked dual-SIM signal icon style is enabled in Settings. */
+    val isStackedIconEnabled: StateFlow<Boolean>
+        get() = MutableStateFlow(false)
 
     /**
      * Vends out a [MobileIconInteractor] tracking the [MobileConnectionRepository] for the given
@@ -394,6 +408,31 @@ constructor(
         commonImsRepo.imsIconState
             .map { !it.showVowifiIcon }
             .stateIn(scope, SharingStarted.WhileSubscribed(), true)
+
+    override val activeMobileDataSubscriptionId: StateFlow<Int?> =
+        mobileConnectionsRepo.activeMobileDataSubscriptionId
+
+    private val STACKED_MOBILE_ICON: String =
+        "system:" + Settings.System.STATUS_BAR_STACKED_MOBILE_ICON
+
+    override val isStackedIconEnabled: StateFlow<Boolean> =
+        conflatedCallbackFlow {
+                val callback =
+                    object : TunerService.Tunable {
+                        override fun onTuningChanged(key: String, newValue: String?) {
+                            when (key) {
+                                STACKED_MOBILE_ICON ->
+                                    trySend(TunerService.parseIntegerSwitch(newValue, false))
+                            }
+                        }
+                    }
+                Dependency.get(TunerService::class.java).addTunable(callback, STACKED_MOBILE_ICON)
+
+                awaitClose {
+                    Dependency.get(TunerService::class.java).removeTunable(callback)
+                }
+            }
+            .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
     /** Vends out new [MobileIconInteractor] for a particular subId */
     override fun getMobileConnectionInteractorForSubId(subId: Int): MobileIconInteractor =

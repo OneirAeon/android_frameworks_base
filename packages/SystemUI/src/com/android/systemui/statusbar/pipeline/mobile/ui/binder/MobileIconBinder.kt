@@ -30,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.settingslib.graph.SignalDrawable
+import com.android.settingslib.graph.StackedMobileIconDrawable
 import com.android.systemui.Flags.statusBarStaticInoutIndicators
 import com.android.systemui.common.ui.binder.ContentDescriptionViewBinder
 import com.android.systemui.common.ui.binder.IconViewBinder
@@ -47,6 +48,7 @@ import com.android.systemui.statusbar.pipeline.shared.ui.binder.StatusBarViewBin
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.StatusBarViewBinderConstants.ALPHA_INACTIVE
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -72,6 +74,7 @@ object MobileIconBinder {
         val networkTypeContainer = view.requireViewById<FrameLayout>(R.id.mobile_type_container)
         val iconView = view.requireViewById<ImageView>(R.id.mobile_signal)
         val mobileDrawable = SignalDrawable(view.context)
+        val stackedDrawable = StackedMobileIconDrawable(view.context)
         val mobileHdView = view.requireViewById<ImageView>(R.id.mobile_hd)
         val mobileHdSpace = view.requireViewById<Space>(R.id.mobile_hd_space)
         val dotView = view.requireViewById<StatusBarIconView>(R.id.status_bar_dot)
@@ -131,21 +134,51 @@ object MobileIconBinder {
                         }
                     }
 
-                    // Set the icon for the triangle
+                    // Set the icon for the triangle (or stacked dual-SIM bars when enabled)
                     launch {
-                        viewModel.icon.distinctUntilChanged().collect { icon ->
-                            viewModel.verboseLogger?.logBinderReceivedSignalIcon(
-                                view,
-                                viewModel.subscriptionId,
-                                icon,
-                            )
-                            if (icon is SignalIconModel.Cellular) {
-                                iconView.setImageDrawable(mobileDrawable)
-                                mobileDrawable.level = icon.toSignalDrawableState()
-                            } else if (icon is SignalIconModel.Satellite) {
-                                IconViewBinder.bind(icon.icon, iconView)
+                        combine(
+                                viewModel.icon.distinctUntilChanged(),
+                                viewModel.stackedIcon.distinctUntilChanged(),
+                            ) { icon, stacked ->
+                                Pair(icon, stacked)
                             }
-                        }
+                            .collect { (icon, stacked) ->
+                                viewModel.verboseLogger?.logBinderReceivedSignalIcon(
+                                    view,
+                                    viewModel.subscriptionId,
+                                    icon,
+                                )
+                                if (stacked != null) {
+                                    val sizeChanged =
+                                        stackedDrawable.setState(
+                                            primaryLevel = stacked.primary.level,
+                                            primaryNumberOfLevels = stacked.primary.numberOfLevels,
+                                            primaryShowExclamation =
+                                                stacked.primary.showExclamationMark,
+                                            secondaryLevel = stacked.secondary.level,
+                                            secondaryNumberOfLevels =
+                                                stacked.secondary.numberOfLevels,
+                                        )
+                                    if (iconView.drawable !== stackedDrawable) {
+                                        iconView.setImageDrawable(stackedDrawable)
+                                        view.requestLayout()
+                                    } else if (sizeChanged) {
+                                        iconView.requestLayout()
+                                        view.requestLayout()
+                                    }
+                                } else if (icon is SignalIconModel.Cellular) {
+                                    val switched = iconView.drawable !== mobileDrawable
+                                    if (switched) {
+                                        iconView.setImageDrawable(mobileDrawable)
+                                    }
+                                    mobileDrawable.level = icon.toSignalDrawableState()
+                                    if (switched) {
+                                        view.requestLayout()
+                                    }
+                                } else if (icon is SignalIconModel.Satellite) {
+                                    IconViewBinder.bind(icon.icon, iconView)
+                                }
+                            }
                     }
 
                     launch {

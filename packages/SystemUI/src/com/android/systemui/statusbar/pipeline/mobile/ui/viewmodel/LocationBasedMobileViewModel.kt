@@ -21,9 +21,11 @@ import com.android.systemui.statusbar.phone.StatusBarLocation
 import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.MobileIconInteractor
 import com.android.systemui.statusbar.pipeline.mobile.ui.VerboseMobileViewLogger
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /**
@@ -39,8 +41,49 @@ abstract class LocationBasedMobileViewModel(
     val commonImpl: MobileIconViewModelCommon,
     val location: StatusBarLocation,
     val verboseLogger: VerboseMobileViewLogger?,
+    stackedStateFlow: StateFlow<StackedMobileIconState?>? = null,
+    stackedScope: CoroutineScope? = null,
 ) : MobileIconViewModelCommon by commonImpl {
     val defaultColor: Int = Color.WHITE
+
+    val stackedIcon: StateFlow<StackedMobileIconState?> =
+        if (stackedStateFlow != null && stackedScope != null) {
+            stackedStateFlow
+                .map { state ->
+                    if (state != null && state.primarySubId == commonImpl.subscriptionId) {
+                        state
+                    } else {
+                        null
+                    }
+                }
+                .stateIn(
+                    stackedScope,
+                    SharingStarted.WhileSubscribed(),
+                    stackedStateFlow.value?.takeIf { it.primarySubId == commonImpl.subscriptionId },
+                )
+        } else {
+            MutableStateFlow(null)
+        }
+
+    override val isVisible: StateFlow<Boolean> =
+        if (stackedStateFlow != null && stackedScope != null) {
+            val initialVisible =
+                if (stackedStateFlow.value?.secondarySubId == commonImpl.subscriptionId) {
+                    false
+                } else {
+                    commonImpl.isVisible.value
+                }
+            combine(commonImpl.isVisible, stackedStateFlow) { visible, stacked ->
+                    if (stacked != null && stacked.secondarySubId == commonImpl.subscriptionId) {
+                        false
+                    } else {
+                        visible
+                    }
+                }
+                .stateIn(stackedScope, SharingStarted.WhileSubscribed(), initialVisible)
+        } else {
+            commonImpl.isVisible
+        }
 
     companion object {
         fun viewModelForLocation(
@@ -49,15 +92,28 @@ abstract class LocationBasedMobileViewModel(
             verboseMobileViewLogger: VerboseMobileViewLogger,
             location: StatusBarLocation,
             scope: CoroutineScope,
+            stackedStateFlow: StateFlow<StackedMobileIconState?>? = null,
         ): LocationBasedMobileViewModel =
             when (location) {
                 StatusBarLocation.HOME ->
                     HomeMobileIconViewModel(
                         commonImpl,
                         verboseMobileViewLogger,
+                        stackedStateFlow,
+                        scope,
                     )
-                StatusBarLocation.KEYGUARD -> KeyguardMobileIconViewModel(commonImpl)
-                StatusBarLocation.QS -> QsMobileIconViewModel(commonImpl)
+                StatusBarLocation.KEYGUARD ->
+                    KeyguardMobileIconViewModel(
+                        commonImpl,
+                        stackedStateFlow,
+                        scope,
+                    )
+                StatusBarLocation.QS ->
+                    QsMobileIconViewModel(
+                        commonImpl,
+                        stackedStateFlow,
+                        scope,
+                    )
                 StatusBarLocation.SHADE_CARRIER_GROUP ->
                     ShadeCarrierGroupMobileIconViewModel(
                         commonImpl,
@@ -71,16 +127,22 @@ abstract class LocationBasedMobileViewModel(
 class HomeMobileIconViewModel(
     commonImpl: MobileIconViewModelCommon,
     verboseMobileViewLogger: VerboseMobileViewLogger,
+    stackedStateFlow: StateFlow<StackedMobileIconState?>? = null,
+    scope: CoroutineScope? = null,
 ) :
     MobileIconViewModelCommon,
     LocationBasedMobileViewModel(
         commonImpl,
         location = StatusBarLocation.HOME,
         verboseMobileViewLogger,
+        stackedStateFlow,
+        scope,
     )
 
 class QsMobileIconViewModel(
     commonImpl: MobileIconViewModelCommon,
+    stackedStateFlow: StateFlow<StackedMobileIconState?>? = null,
+    scope: CoroutineScope? = null,
 ) :
     MobileIconViewModelCommon,
     LocationBasedMobileViewModel(
@@ -88,6 +150,8 @@ class QsMobileIconViewModel(
         location = StatusBarLocation.QS,
         // Only do verbose logging for the Home location.
         verboseLogger = null,
+        stackedStateFlow,
+        scope,
     )
 
 class ShadeCarrierGroupMobileIconViewModel(
@@ -114,6 +178,8 @@ class ShadeCarrierGroupMobileIconViewModel(
 
 class KeyguardMobileIconViewModel(
     commonImpl: MobileIconViewModelCommon,
+    stackedStateFlow: StateFlow<StackedMobileIconState?>? = null,
+    scope: CoroutineScope? = null,
 ) :
     MobileIconViewModelCommon,
     LocationBasedMobileViewModel(
@@ -121,4 +187,6 @@ class KeyguardMobileIconViewModel(
         location = StatusBarLocation.KEYGUARD,
         // Only do verbose logging for the Home location.
         verboseLogger = null,
+        stackedStateFlow,
+        scope,
     )
