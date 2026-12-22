@@ -19,7 +19,7 @@
 
     <item android:id="@android:id/mask">
         <shape android:shape="rectangle">
-            <corners android:radius="12dp" />
+            <corners android:radius="24dp" />
             <solid android:color="@color/resolver_accent_ripple" />
         </shape>
     </item>
@@ -28,14 +28,14 @@
         <selector android:enterFadeDuration="100">
             <item android:state_selected="false">
                 <shape android:shape="rectangle">
-                    <corners android:radius="12dp" />
+                    <corners android:radius="24dp" />
                     <solid android:color="?androidprv:attr/colorSurface" />
                 </shape>
             </item>
 
             <item android:state_selected="true">
                 <shape android:shape="rectangle">
-                    <corners android:radius="12dp" />
+                    <corners android:radius="24dp" />
                     <solid android:color="@color/resolver_profile_tab_selected_bg" />
                 </shape>
             </item>

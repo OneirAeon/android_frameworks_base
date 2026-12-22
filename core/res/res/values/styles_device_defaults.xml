@@ -126,6 +126,8 @@ easier.
     <style name="Widget.DeviceDefault.Spinner.DropDown.ActionBar" parent="Widget.Material.Spinner.DropDown.ActionBar"/>
     <style name="Widget.DeviceDefault.PopupWindow.ActionMode" parent="Widget.Material.PopupWindow.ActionMode"/>
     <style name="Widget.DeviceDefault.CompoundButton.Switch" parent="Widget.Material.CompoundButton.Switch">
+        <item name="track">@drawable/switch_track_m3e_core</item>
+        <item name="thumb">@drawable/switch_thumb_m3e_core</item>
         <item name="switchTextAppearance">@style/TextAppearance.DeviceDefault.Widget.Switch</item>
     </style>
     <style name="Widget.DeviceDefault.ExpandableListView.White" parent="Widget.Material.ExpandableListView.White"/>
