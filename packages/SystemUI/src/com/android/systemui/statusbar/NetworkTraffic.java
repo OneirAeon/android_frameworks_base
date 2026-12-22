@@ -24,6 +24,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
@@ -117,13 +118,15 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable,
     private int newTint = Color.WHITE;
 
     private Drawable mDrawable;
+    private int mDrawableResId = -1;
 
     private int mRefreshInterval = 2;
 
     private boolean mAttached;
     private boolean mHideArrows;
 
-    private boolean mVisible = true;
+    private boolean mVisible = false;
+    private boolean mShouldBeVisible = false;
 
     private ConnectivityManager mConnectivityManager;
     private final Handler mTrafficHandler;
@@ -258,15 +261,16 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable,
                     }
 
                     // Update view if there's anything new to show
-                    if (output != getText()) {
+                    if (!TextUtils.equals(output, getText())) {
                         setText(output);
                     }
                 }
 
                 updateVisibility();
 
-                if (mVisible && (mSubMode != submode ||
-                        mTrafficActive != trafficactive)) {
+                if (mVisible && (mSubMode != submode
+                        || mTrafficActive != trafficactive
+                        || (!mHideArrows && mDrawable == null))) {
                     mSubMode = submode;
                     mTrafficActive = trafficactive;
                     setTrafficDrawable();
@@ -343,6 +347,8 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable,
     public static NetworkTraffic fromContext(Context context, String slot) {
         NetworkTraffic v = new NetworkTraffic(context);
         v.setSlot(slot);
+        final int endPad = Math.round(2f * context.getResources().getDisplayMetrics().density);
+        v.setPaddingRelative(0, 0, endPad, 0);
         v.setVisibleState(STATE_ICON);
         return v;
     }
@@ -376,9 +382,13 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable,
         return mSlot;
     }
 
+    private boolean shouldBeVisible() {
+        return mEnabled && mIsActive && !TextUtils.isEmpty(getText()) && !mKeyguardShowing;
+    }
+
     @Override
     public boolean isIconVisible() {
-        return mEnabled;
+        return shouldBeVisible();
     }
 
     @Override
@@ -495,13 +505,31 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable,
             };
 
     private void updateVisibility() {
-        boolean visible = mEnabled && mIsActive && getText() != ""
-                    && !mKeyguardShowing 
-                    && mVisibleState == STATE_ICON;
+        boolean shouldShow = shouldBeVisible();
+        boolean shouldShowChanged = shouldShow != mShouldBeVisible;
+        mShouldBeVisible = shouldShow;
+        boolean visible = shouldShow && mVisibleState == STATE_ICON;
         if (visible != mVisible) {
             mVisible = visible;
-            setVisibility(mVisible ? View.VISIBLE : View.GONE);
+            setVisibility(mVisible ? View.VISIBLE
+                    : (shouldShow ? View.INVISIBLE : View.GONE));
+            if (mVisible) {
+                setTrafficDrawable();
+            }
+        } else if (!shouldShow && getVisibility() != View.GONE) {
+            setVisibility(View.GONE);
         }
+        if (shouldShowChanged && !isInLayout()) {
+            requestLayout();
+        }
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        if (!mVisible || mVisibleState != STATE_ICON) {
+            return;
+        }
+        super.onDraw(canvas);
     }
 
     private void checkUpdateTrafficDrawable() {
@@ -598,7 +626,6 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable,
 
     private void setTrafficDrawable() {
         final int drawableResId;
-        final Drawable drawable;
 
         if (mHideArrows) {
             drawableResId = 0;
@@ -613,11 +640,16 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable,
         } else {
             drawableResId = 0;
         }
-        drawable = drawableResId != 0 ? getResources().getDrawable(drawableResId) : null;
-        if (mDrawable != drawable || mIconTint != newTint) {
-            mDrawable = drawable;
+        if (mDrawableResId != drawableResId || mIconTint != newTint) {
+            final boolean drawableChanged = mDrawableResId != drawableResId;
+            mDrawableResId = drawableResId;
+            if (drawableChanged) {
+                mDrawable = drawableResId != 0
+                        ? getResources().getDrawable(drawableResId, mContext.getTheme()).mutate()
+                        : null;
+                setCompoundDrawablesWithIntrinsicBounds(null, null, mDrawable, null);
+            }
             mIconTint = newTint;
-            setCompoundDrawablesWithIntrinsicBounds(null, null, mDrawable, null);
             updateTrafficDrawable();
         }
     }

@@ -488,7 +488,15 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
             }
 
             icon.setVisibleState(visibleState, animateVisibility);
-            if (animationProperties != null && !qsExpansionTransitioning) {
+            if (visibleState == STATE_HIDDEN) {
+                hidden = true;
+            }
+            if (visibleState == STATE_HIDDEN && animationProperties == null) {
+                // Keep hidden icons GONE/INVISIBLE instead of letting ViewState force VISIBLE
+                if (view.getVisibility() != View.GONE) {
+                    super.applyToView(view);
+                }
+            } else if (animationProperties != null && !qsExpansionTransitioning) {
                 animateTo(view, animationProperties);
             } else {
                 super.applyToView(view);
