@@ -81,7 +81,6 @@
         <item>org.mozilla.firefox</item>
         <item>com.android.chrome</item>
         <item>com.amazon.mShop.android.shopping</item>
-        <item>com.google.android.inputmethod.latin</item>
         <item>com.google.android.apps.plus</item>
         <item>com.google.android.apps.maps</item>
         <item>ru.ok.android</item>
@@ -90,7 +89,6 @@
         <item>com.facebook.orca.StartScreenActivity</item>
         <item>com.spotify.music</item>
         <item>com.spotify.music.MainActivity</item>
-        <item>com.android.vending</item>
         <item>com.trtf.blue</item>
         <item>com.truecaller</item>
         <item>com.gaana</item>
