@@ -16,7 +16,9 @@
   -->
 
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <corners android:radius="24dp" />
+    <corners android:radius="@dimen/settingslib_expressive_radius_full" />
     <solid android:color="?android:attr/colorAccent" />
-    <size android:width="48dp" android:height="48dp" />
+    <size
+        android:width="@dimen/cr_m3e_brightness_auto_icon_size"
+        android:height="@dimen/cr_m3e_brightness_auto_icon_size" />
 </shape>

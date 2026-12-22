@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2024-2026 OneirAeon / crDroid Android Project
+
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+
+          http://www.apache.org/licenses/LICENSE-2.0
+
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+<resources>
+    <!-- M3E QS tile shape morphing (qs_tile_ui_style == 0 && qs_panel_style == 0) -->
+    <dimen name="cr_m3e_qs_tile_radius_active">@dimen/settingslib_expressive_radius_large1</dimen>
+    <!-- Fallback half of qs_tile_height (80dp / 2) before layout pass -->
+    <dimen name="cr_m3e_qs_tile_radius_inactive">@dimen/settingslib_expressive_space_medium3</dimen>
+
+    <!-- M3E thick brightness slider (keeps 48dp SeekBar touch target & shared rounded_slider_icon_size) -->
+    <dimen name="cr_m3e_brightness_slider_height">@dimen/settingslib_expressive_space_medium1</dimen>
+    <dimen name="cr_m3e_brightness_slider_corner_radius">@dimen/settingslib_expressive_radius_large1</dimen>
+    <dimen name="cr_m3e_brightness_track_inset">@dimen/settingslib_expressive_space_none</dimen>
+    <!-- (cr_m3e_brightness_slider_height - rounded_slider_icon_size) / 2 = (32 - 20) / 2 -->
+    <dimen name="cr_m3e_brightness_icon_inset">@dimen/settingslib_expressive_space_extrasmall3</dimen>
+    <dimen name="cr_m3e_brightness_auto_icon_size">@dimen/settingslib_expressive_space_medium3</dimen>
+    <dimen name="cr_m3e_brightness_auto_icon_margin_start">@dimen/settingslib_expressive_space_extrasmall6</dimen>
+</resources>

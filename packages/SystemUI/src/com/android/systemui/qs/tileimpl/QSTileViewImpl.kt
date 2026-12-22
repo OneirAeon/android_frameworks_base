@@ -31,6 +31,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Trace
 import android.os.UserHandle
 import android.provider.Settings
@@ -120,6 +121,8 @@ open class QSTileViewImpl @JvmOverloads constructor(
             Settings.System.QS_PANEL_STYLE, 0, UserHandle.USER_CURRENT
         )
 
+    private val isM3eShapeMorphEnabled: Boolean = !isA11Style && qsPanelStyle == 0
+
     private val colorActive = Utils.getColorAttrDefaultColor(context, com.android.internal.R.attr.colorAccent)
     private val colorOffstate = Utils.getColorAttrDefaultColor(context, com.android.internal.R.attr.colorSurface) 
     private val colorInactive = if (isA11Style) Utils.applyAlpha(INACTIVE_ALPHA, colorOffstate)
@@ -195,6 +198,7 @@ open class QSTileViewImpl @JvmOverloads constructor(
 
     private var radiusActive: Float = 0f
     private var radiusInactive: Float = 0f
+    private var currentCornerRadius: Float = 0f
     private val shapeAnimator: ValueAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = QS_ANIM_LENGTH
         interpolator = Interpolators.FAST_OUT_SLOW_IN
@@ -267,6 +271,7 @@ open class QSTileViewImpl @JvmOverloads constructor(
             iconContainer.gravity = Gravity.CENTER
             iconContainer.background = createTileBackground()
         } else {
+            updateM3eCornerRadii()
             background = createTileBackground()
         }
 
@@ -279,6 +284,9 @@ open class QSTileViewImpl @JvmOverloads constructor(
             iconContainer.addView(icon, LayoutParams(iconSize, iconSize))
             addView(iconContainer, 0)
         } else {
+            if (isM3eShapeMorphEnabled) {
+                setCornerRadius(getCornerRadiusForState(QSTile.State.DEFAULT_STATE))
+            }
             val padding = resources.getDimensionPixelSize(R.dimen.qs_tile_padding)
             val startPadding = if (vertical) padding else resources.getDimensionPixelSize(R.dimen.qs_tile_start_padding)
             setPaddingRelative(startPadding, padding, padding, padding)
@@ -365,6 +373,11 @@ open class QSTileViewImpl @JvmOverloads constructor(
         background = createTileBackground()
         setColor(backgroundColor)
         setOverlayColor(backgroundOverlayColor)
+        if (isM3eShapeMorphEnabled) {
+            updateM3eCornerRadii()
+            val targetState = if (lastState != INVALID) lastState else QSTile.State.DEFAULT_STATE
+            setCornerRadius(getCornerRadiusForState(targetState))
+        }
     }
 
     fun updateA11StyleResources() {
@@ -470,6 +483,7 @@ open class QSTileViewImpl @JvmOverloads constructor(
         bottom = top + (actualHeight * constrainedSquishiness).toInt()
         scrollY = (actualHeight - height) / if (vertical) 7 else 2
         label.alpha = if (!vertical) 1.0f else Math.pow(squishinessFraction.toDouble(), 7.0).toFloat()
+        updateM3eCornerRadii(applyIfChanged = true)
     }
 
     override fun updateAccessibilityOrder(previousView: View?): View {
@@ -713,7 +727,8 @@ open class QSTileViewImpl @JvmOverloads constructor(
 
         // Colors
         if (state.state != lastState || state.disabledByPolicy != lastDisabledByPolicy) {
-            if (isA11Style) {
+            val animateShape = isA11Style || isM3eShapeMorphEnabled
+            if (animateShape) {
                 tileAnimator.cancel()
             } else {
                 singleAnimator.cancel()
@@ -724,9 +739,9 @@ open class QSTileViewImpl @JvmOverloads constructor(
                     state.disabledByPolicy,
                     getBackgroundColorForState(state.state, state.disabledByPolicy))
             if (allowAnimations) {
-                if (isA11Style) {
+                if (animateShape) {
                     shapeAnimator.setFloatValues(
-                        (backgroundDrawable as GradientDrawable).cornerRadius, 
+                        getCurrentCornerRadius(),
                         getCornerRadiusForState(state.state)
                     )
                 }
@@ -757,7 +772,7 @@ open class QSTileViewImpl @JvmOverloads constructor(
                                 getOverlayColorForState(state.state)
                         )
                     )
-                if (isA11Style) {
+                if (animateShape) {
                     tileAnimator.start()
                 } else {
                    singleAnimator.start()
@@ -770,7 +785,7 @@ open class QSTileViewImpl @JvmOverloads constructor(
                     getChevronColorForState(state.state, state.disabledByPolicy),
                     getOverlayColorForState(state.state)
                 )
-                if (isA11Style) {
+                if (animateShape) {
                     setCornerRadius(getCornerRadiusForState(state.state))
                 }
             }
@@ -848,9 +863,69 @@ open class QSTileViewImpl @JvmOverloads constructor(
         return resources.getStringArray(arrayResId)[Tile.STATE_UNAVAILABLE]
     }
 
+    private fun updateM3eCornerRadii(applyIfChanged: Boolean = false) {
+        if (!isM3eShapeMorphEnabled) return
+        val newActive = resources.getDimension(R.dimen.cr_m3e_qs_tile_radius_active)
+        val effectiveHeight = when {
+            heightOverride != HeightOverrideable.NO_OVERRIDE -> heightOverride
+            measuredHeight > 0 -> measuredHeight
+            else -> resources.getDimensionPixelSize(R.dimen.qs_tile_height)
+        }
+        val newInactive = (effectiveHeight / 2f).coerceAtLeast(newActive)
+        if (newActive == radiusActive && newInactive == radiusInactive) return
+        radiusActive = newActive
+        radiusInactive = newInactive
+        if (applyIfChanged && !shapeAnimator.isRunning) {
+            val targetState = if (lastState != INVALID) lastState else QSTile.State.DEFAULT_STATE
+            setCornerRadius(getCornerRadiusForState(targetState))
+        }
+    }
+
+    private fun getCurrentCornerRadius(): Float {
+        if (isA11Style) {
+            return (backgroundDrawable as? GradientDrawable)?.cornerRadius ?: currentCornerRadius
+        }
+        if (::backgroundBaseDrawable.isInitialized) {
+            return (backgroundBaseDrawable as? GradientDrawable)?.cornerRadius ?: currentCornerRadius
+        }
+        return currentCornerRadius
+    }
+
     private fun setCornerRadius(cornerRadius: Float) {
-        val mBg = ripple.findDrawableByLayerId(R.id.background) as GradientDrawable
-        mBg.cornerRadius = cornerRadius
+        currentCornerRadius = cornerRadius
+        if (isA11Style) {
+            val bg = ripple.findDrawableByLayerId(R.id.background)
+            if (bg is GradientDrawable) {
+                (bg.mutate() as GradientDrawable).cornerRadius = cornerRadius
+            }
+            return
+        }
+        if (!isM3eShapeMorphEnabled) return
+        setDefaultTileCornerRadius(cornerRadius)
+    }
+
+    private fun setDefaultTileCornerRadius(cornerRadius: Float) {
+        if (!::ripple.isInitialized) return
+        (ripple.findDrawableByLayerId(android.R.id.mask)?.mutate() as? GradientDrawable)?.let {
+            it.cornerRadius = cornerRadius
+        }
+        if (::backgroundBaseDrawable.isInitialized) {
+            (backgroundBaseDrawable.mutate() as? GradientDrawable)?.let {
+                it.cornerRadius = cornerRadius
+            }
+        }
+        if (::backgroundOverlayDrawable.isInitialized) {
+            val overlay = backgroundOverlayDrawable.mutate()
+            if (overlay is StateListDrawable) {
+                for (i in 0 until overlay.stateCount) {
+                    (overlay.getStateDrawable(i)?.mutate() as? GradientDrawable)?.let {
+                        it.cornerRadius = cornerRadius
+                    }
+                }
+            } else if (overlay is GradientDrawable) {
+                overlay.cornerRadius = cornerRadius
+            }
+        }
     }
 
     private fun getCornerRadiusForState(state: Int): Float {

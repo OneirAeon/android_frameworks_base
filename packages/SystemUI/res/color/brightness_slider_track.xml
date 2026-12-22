@@ -15,5 +15,5 @@
   -->
 
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="@android:color/system_neutral2_500" android:lStar="40" />
+    <item android:color="@color/settingslib_materialColorOutlineVariant" />
 </selector>
