@@ -978,7 +978,10 @@ public class GlobalActionsDialogLite implements DialogInterface.OnDismissListene
             messageView.setTextColor(textColor);
             messageView.setSelected(true); // necessary for marquee to work
             ImageView icon = v.findViewById(R.id.icon);
-            icon.getDrawable().setTint(iconColor);
+            if (icon.getDrawable() != null) {
+                icon.getDrawable().mutate().setTint(iconColor);
+            }
+            icon.setImageTintList(ColorStateList.valueOf(iconColor));
             icon.setBackgroundTintList(ColorStateList.valueOf(backgroundColor));
             v.setBackgroundTintList(ColorStateList.valueOf(backgroundColor));
             return v;

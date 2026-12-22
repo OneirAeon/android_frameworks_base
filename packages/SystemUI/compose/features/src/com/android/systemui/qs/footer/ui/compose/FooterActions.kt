@@ -16,7 +16,6 @@
 
 package com.android.systemui.qs.footer.ui.compose
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.indication
@@ -320,9 +319,8 @@ private fun TextButton(
 ) {
     Expandable(
         shape = CircleShape,
-        color = Color.Transparent,
-        contentColor = LocalAndroidColorScheme.current.onSurfaceVariant,
-        borderStroke = BorderStroke(1.dp, colorAttr(R.attr.shadeInactive)),
+        color = colorAttr(R.attr.shadeInactive),
+        contentColor = colorAttr(R.attr.onShadeInactiveVariant),
         modifier = modifier.padding(horizontal = 4.dp),
         onClick = onClick,
     ) {

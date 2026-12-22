@@ -38,4 +38,11 @@
     <dimen name="cr_m3e_volume_panel_row_horizontal_margin">@dimen/settingslib_expressive_space_small1</dimen>
     <dimen name="cr_m3e_volume_panel_row_horizontal_padding">@dimen/settingslib_expressive_space_extrasmall6</dimen>
     <dimen name="cr_m3e_volume_panel_list_vertical_padding">@dimen/settingslib_expressive_space_extrasmall2</dimen>
+
+    <!-- M3E dialogs, power menu & shade footer -->
+    <dimen name="cr_m3e_dialog_corner_radius">@dimen/settingslib_expressive_radius_extralarge1</dimen>
+    <dimen name="cr_m3e_dialog_btn_large_radius">@dimen/settingslib_expressive_radius_extralarge1</dimen>
+    <dimen name="cr_m3e_dialog_btn_pill_radius">@dimen/settingslib_expressive_radius_full</dimen>
+    <dimen name="cr_m3e_notif_footer_btn_radius">@dimen/settingslib_expressive_radius_full</dimen>
+    <dimen name="cr_m3e_notif_footer_btn_padding_horizontal">@dimen/settingslib_expressive_space_small3</dimen>
 </resources>

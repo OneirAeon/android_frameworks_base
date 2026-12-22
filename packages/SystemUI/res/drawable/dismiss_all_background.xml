@@ -5,12 +5,12 @@
     <item android:id="@android:id/mask">
         <shape>
             <solid android:color="#FFFFFFFF" />
-            <corners android:radius="100dp" />
+            <corners android:radius="@dimen/cr_m3e_notif_footer_btn_radius" />
         </shape>
     </item>
     <item android:id="@android:id/background">
         <shape android:shape="oval">
-            <solid android:color="?androidprv:attr/colorSurface" />
+            <solid android:color="?androidprv:attr/materialColorSurfaceContainerHigh" />
         </shape>
     </item>
 </ripple>

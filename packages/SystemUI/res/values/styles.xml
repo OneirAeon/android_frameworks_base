@@ -475,11 +475,12 @@
     <style name="Theme.SystemUI.DayNightDialog" parent="@android:style/Theme.DeviceDefault.Light.Dialog"/>
 
     <style name="Theme.SystemUI.Dialog" parent="@style/Theme.SystemUI.DayNightDialog">
-        <item name="android:buttonCornerRadius">28dp</item>
+        <item name="android:dialogCornerRadius">@dimen/cr_m3e_dialog_corner_radius</item>
+        <item name="android:buttonCornerRadius">@dimen/cr_m3e_dialog_corner_radius</item>
         <item name="android:buttonBarPositiveButtonStyle">@style/Widget.Dialog.Button</item>
         <item name="android:buttonBarNegativeButtonStyle">@style/Widget.Dialog.Button.BorderButton</item>
         <item name="android:buttonBarNeutralButtonStyle">@style/Widget.Dialog.Button.BorderButton</item>
-        <item name="android:colorBackground">@color/notification_divider_color</item>
+        <item name="android:colorBackground">@color/settingslib_materialColorSurfaceContainerHigh</item>
         <item name="android:alertDialogStyle">@style/ScrollableAlertDialogStyle</item>
         <item name="android:buttonBarStyle">@style/ButtonBarStyle</item>
         <item name="android:buttonBarButtonStyle">@style/Widget.Dialog.Button.Large</item>
@@ -1229,8 +1230,15 @@
     </style>
 
     <style name="Widget.Dialog.Button.QuickSettings">
-        <item name="android:textColor">?attr/primary</item>
-        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:buttonCornerRadius">@dimen/cr_m3e_dialog_btn_pill_radius</item>
+        <item name="android:background">@drawable/qs_dialog_btn_tonal_m3e</item>
+        <item name="android:textColor">@color/qs_dialog_btn_tonal_text_m3e</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:lineHeight">20sp</item>
+        <item name="android:fontFamily">@*android:string/config_bodyFontFamilyMedium</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:textAllCaps">false</item>
     </style>
 
     <style name="MainSwitch.Settingslib" parent="@android:style/Theme.DeviceDefault">

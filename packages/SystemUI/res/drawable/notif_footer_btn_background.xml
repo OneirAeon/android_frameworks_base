@@ -22,11 +22,11 @@
             android:insetBottom="4dp"
             android:insetTop="4dp">
             <shape android:shape="rectangle">
-                <corners android:radius="20dp" />
+                <corners android:radius="@dimen/cr_m3e_notif_footer_btn_radius" />
                 <padding
-                    android:left="20dp"
-                    android:right="20dp" />
-                <solid android:color="?androidprv:attr/colorSurface" />
+                    android:left="@dimen/cr_m3e_notif_footer_btn_padding_horizontal"
+                    android:right="@dimen/cr_m3e_notif_footer_btn_padding_horizontal" />
+                <solid android:color="?androidprv:attr/materialColorSurfaceContainerHigh" />
             </shape>
         </inset>
     </item>
