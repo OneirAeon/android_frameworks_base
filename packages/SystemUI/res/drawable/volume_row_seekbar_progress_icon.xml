@@ -18,4 +18,4 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:androidprv="http://schemas.android.com/apk/prv/res/android"
     android:drawable="@drawable/ic_volume_media"
-    android:tint="?androidprv:attr/colorAccentPrimaryVariant" />
+    android:tint="?androidprv:attr/materialColorOnPrimary" />

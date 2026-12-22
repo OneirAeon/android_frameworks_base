@@ -28,4 +28,14 @@
     <dimen name="cr_m3e_brightness_icon_inset">@dimen/settingslib_expressive_space_extrasmall3</dimen>
     <dimen name="cr_m3e_brightness_auto_icon_size">@dimen/settingslib_expressive_space_medium3</dimen>
     <dimen name="cr_m3e_brightness_auto_icon_margin_start">@dimen/settingslib_expressive_space_extrasmall6</dimen>
+
+    <!-- M3E volume dialog & expanded panel -->
+    <dimen name="cr_m3e_volume_tooltip_radius">@dimen/settingslib_expressive_radius_large1</dimen>
+    <dimen name="cr_m3e_volume_action_pill_inset">@dimen/settingslib_expressive_space_extrasmall1</dimen>
+    <dimen name="cr_m3e_volume_panel_row_radius">@dimen/settingslib_expressive_radius_large3</dimen>
+    <dimen name="cr_m3e_volume_panel_row_inner_radius">@dimen/settingslib_expressive_radius_extrasmall2</dimen>
+    <dimen name="cr_m3e_volume_panel_row_gap">@dimen/settingslib_expressive_space_extrasmall1</dimen>
+    <dimen name="cr_m3e_volume_panel_row_horizontal_margin">@dimen/settingslib_expressive_space_small1</dimen>
+    <dimen name="cr_m3e_volume_panel_row_horizontal_padding">@dimen/settingslib_expressive_space_extrasmall6</dimen>
+    <dimen name="cr_m3e_volume_panel_list_vertical_padding">@dimen/settingslib_expressive_space_extrasmall2</dimen>
 </resources>

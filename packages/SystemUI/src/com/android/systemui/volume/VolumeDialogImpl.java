@@ -1214,9 +1214,10 @@ public class VolumeDialogImpl implements VolumeDialog, Dumpable,
         mRingerDrawerNormal.setOnClickListener(
                 new RingerDrawerItemClickListener(RINGER_MODE_NORMAL));
 
-        final int unselectedColor = Utils.getColorAccentDefaultColor(mContext);
+        final int unselectedColor = Utils.getColorAttrDefaultColor(
+                mContext, com.android.internal.R.attr.materialColorOnSurface);
         final int selectedColor = Utils.getColorAttrDefaultColor(
-                mContext, android.R.attr.colorBackgroundFloating);
+                mContext, com.android.internal.R.attr.materialColorOnPrimary);
 
         // Add an update listener that animates the deselected icon to the unselected color, and the
         // selected icon to the selected color.
@@ -2610,18 +2611,19 @@ public class VolumeDialogImpl implements VolumeDialog, Dumpable,
             return;
         }
         final ColorStateList colorTint = useActiveColoring
-                ? Utils.getColorAccent(mContext)
-                : Utils.getColorAttr(mContext, com.android.internal.R.attr.colorAccentSecondary);
+                ? Utils.getColorAttr(mContext, com.android.internal.R.attr.materialColorPrimary)
+                : Utils.getColorAttr(mContext, com.android.internal.R.attr.materialColorSecondary);
         final int alpha = useActiveColoring
                 ? Color.alpha(colorTint.getDefaultColor())
                 : getAlphaAttr(android.R.attr.secondaryContentAlpha);
 
         final ColorStateList bgTint = useActiveColoring
-                ? Utils.getColorAttr(mContext, android.R.attr.colorBackgroundFloating)
-                : Utils.getColorAttr(mContext, com.android.internal.R.attr.textColorOnAccent);
+                ? Utils.getColorAttr(mContext, com.android.internal.R.attr.materialColorOnPrimary)
+                : Utils.getColorAttr(mContext, com.android.internal.R.attr.materialColorOnSecondary);
 
-        final ColorStateList inverseTextTint = Utils.getColorAttr(
-                mContext, com.android.internal.R.attr.textColorOnAccent);
+        final ColorStateList inverseTextTint = useActiveColoring
+                ? Utils.getColorAttr(mContext, com.android.internal.R.attr.materialColorOnPrimary)
+                : Utils.getColorAttr(mContext, com.android.internal.R.attr.materialColorOnSecondary);
 
         row.sliderProgressSolid.setTintList(colorTint);
         if (row.sliderProgressIcon != null) {
@@ -2879,7 +2881,8 @@ public class VolumeDialogImpl implements VolumeDialog, Dumpable,
         }
 
         final ColorDrawable solidDrawable = new ColorDrawable(
-                Utils.getColorAttrDefaultColor(mContext, com.android.internal.R.attr.colorSurface));
+                Utils.getColorAttrDefaultColor(
+                        mContext, com.android.internal.R.attr.materialColorSurfaceContainerHigh));
 
         final LayerDrawable background = new LayerDrawable(new Drawable[] { solidDrawable });
 

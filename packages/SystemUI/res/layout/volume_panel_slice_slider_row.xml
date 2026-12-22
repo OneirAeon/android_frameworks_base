@@ -19,6 +19,10 @@
     android:id="@+id/slice_slider_layout"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_marginStart="@dimen/cr_m3e_volume_panel_row_horizontal_margin"
+    android:layout_marginEnd="@dimen/cr_m3e_volume_panel_row_horizontal_margin"
+    android:layout_marginBottom="@dimen/cr_m3e_volume_panel_row_gap"
+    android:clipToOutline="true"
     android:orientation="vertical">
 
     <androidx.slice.widget.SliceView
@@ -27,5 +31,5 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingVertical="@dimen/volume_panel_slice_vertical_padding"
-        android:paddingHorizontal="@dimen/volume_panel_slice_horizontal_padding"/>
+        android:paddingHorizontal="@dimen/cr_m3e_volume_panel_row_horizontal_padding"/>
 </LinearLayout>

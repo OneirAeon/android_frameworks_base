@@ -21,13 +21,11 @@ import android.graphics.CornerPathEffect;
 import android.graphics.Paint;
 import android.graphics.drawable.ShapeDrawable;
 import android.util.AttributeSet;
-import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
-import androidx.core.content.ContextCompat;
-
+import com.android.settingslib.Utils;
 import com.android.systemui.res.R;
 import com.android.systemui.recents.TriangleShape;
 
@@ -64,9 +62,8 @@ public class VolumeToolTipView extends LinearLayout {
         ShapeDrawable arrowDrawable = new ShapeDrawable(TriangleShape.createHorizontal(
                 arrowLp.width, arrowLp.height, false));
         Paint arrowPaint = arrowDrawable.getPaint();
-        TypedValue typedValue = new TypedValue();
-        getContext().getTheme().resolveAttribute(android.R.attr.colorAccent, typedValue, true);
-        arrowPaint.setColor(ContextCompat.getColor(getContext(), typedValue.resourceId));
+        arrowPaint.setColor(Utils.getColorAttrDefaultColor(
+                getContext(), com.android.internal.R.attr.materialColorPrimary));
         // The corner path effect won't be reflected in the shadow, but shouldn't be noticeable.
         arrowPaint.setPathEffect(new CornerPathEffect(
                 getResources().getDimension(R.dimen.volume_tool_tip_arrow_corner_radius)));

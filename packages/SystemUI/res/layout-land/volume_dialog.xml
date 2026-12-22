@@ -100,8 +100,8 @@
                         android:layout_height="@dimen/volume_dialog_tap_target_size"
                         android:layout_gravity="center"
                         android:contentDescription="@string/accessibility_volume_settings"
-                        android:background="@drawable/ripple_drawable_20dp"
-                        android:tint="?androidprv:attr/colorAccent"
+                        android:background="@drawable/volume_action_pill_bg"
+                        android:tint="?androidprv:attr/materialColorOnSecondaryContainer"
                         android:soundEffectsEnabled="false" />
                 </FrameLayout>
                 <FrameLayout
@@ -118,8 +118,8 @@
                         android:layout_height="@dimen/volume_dialog_tap_target_size"
                         android:layout_gravity="center"
                         android:contentDescription="@string/accessibility_volume_settings"
-                        android:background="@drawable/ripple_drawable_20dp"
-                        android:tint="?androidprv:attr/colorAccent"
+                        android:background="@drawable/volume_action_pill_bg"
+                        android:tint="?androidprv:attr/materialColorOnSecondaryContainer"
                         android:soundEffectsEnabled="false" />
                 </FrameLayout>
                 <FrameLayout
@@ -136,8 +136,8 @@
                         android:layout_height="@dimen/volume_dialog_tap_target_size"
                         android:layout_gravity="center"
                         android:contentDescription="@string/accessibility_volume_settings"
-                        android:background="@drawable/ripple_drawable_20dp"
-                        android:tint="?androidprv:attr/colorAccent"
+                        android:background="@drawable/volume_action_pill_bg"
+                        android:tint="?androidprv:attr/materialColorOnSecondaryContainer"
                         android:soundEffectsEnabled="false"
                         android:padding="10dp"
                         android:rotation="90" />
@@ -171,9 +171,10 @@
                 android:id="@+id/odi_captions_icon"
                 android:src="@drawable/ic_volume_odi_captions_disabled"
                 style="@style/VolumeButtons"
+                android:background="@drawable/volume_action_pill_ripple"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:tint="?android:attr/colorAccent"
+                android:tint="?androidprv:attr/materialColorPrimary"
                 android:layout_gravity="center"
                 android:soundEffectsEnabled="false" />
         </FrameLayout>

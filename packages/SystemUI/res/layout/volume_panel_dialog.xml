@@ -48,6 +48,9 @@
         android:layout_height="0dp"
         android:minHeight="304dp"
         android:layout_weight="1"
+        android:paddingTop="@dimen/cr_m3e_volume_panel_list_vertical_padding"
+        android:paddingBottom="@dimen/cr_m3e_volume_panel_list_vertical_padding"
+        android:clipToPadding="false"
         android:overScrollMode="never"/>
 
     <LinearLayout
