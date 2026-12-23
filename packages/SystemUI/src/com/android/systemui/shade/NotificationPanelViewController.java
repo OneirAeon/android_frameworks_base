@@ -212,6 +212,7 @@ import com.android.systemui.statusbar.phone.KeyguardBottomAreaView;
 import com.android.systemui.statusbar.phone.KeyguardBottomAreaViewController;
 import com.android.systemui.statusbar.phone.KeyguardBypassController;
 import com.android.systemui.statusbar.phone.KeyguardClockPositionAlgorithm;
+import com.android.systemui.statusbar.phone.KeyguardMediaPillController;
 import com.android.systemui.statusbar.phone.KeyguardStatusBarViewController;
 import com.android.systemui.statusbar.phone.PeekDisplayController;
 import com.android.systemui.statusbar.phone.LockscreenGestureLogger;
@@ -645,6 +646,7 @@ public final class NotificationPanelViewController implements ShadeSurface, Dump
 
     private IslandView mNotifIsland;
     private PeekDisplayController mPeekDisplayController;
+    private KeyguardMediaPillController mMediaPillController;
     private boolean mPeekAnimateClock = false;
     private NotificationStackScrollLayout mNotificationStackScroller;
     private boolean mUseIslandNotification;
@@ -1149,6 +1151,16 @@ public final class NotificationPanelViewController implements ShadeSurface, Dump
                         updateClockAppearance();
                         mPeekAnimateClock = false;
                     });
+        }
+
+        View mediaPillView = mView.findViewById(R.id.keyguard_media_pill);
+        if (mediaPillView != null) {
+            mMediaPillController = new KeyguardMediaPillController(
+                    mView.getContext(),
+                    mediaPillView,
+                    mMediaDataManager,
+                    mActivityStarter,
+                    () -> mUpdateMonitor != null && mUpdateMonitor.isUdfpsEnrolled());
         }
 
         initBottomArea();
@@ -4264,13 +4276,18 @@ public final class NotificationPanelViewController implements ShadeSurface, Dump
     }
 
     private void updatePeekDisplayState() {
-        if (mPeekDisplayController == null) return;
         boolean onKeyguard = mBarState == KEYGUARD;
         boolean qsExpanded = mQsController != null && mQsController.getExpanded();
         boolean panelVisible = mExpandedFraction > 0.5f
                 && !mKeyguardStateController.isKeyguardFadingAway();
-        mPeekDisplayController.updateVisibilityState(
-                onKeyguard, mDozing, qsExpanded, panelVisible);
+        if (mPeekDisplayController != null) {
+            mPeekDisplayController.updateVisibilityState(
+                    onKeyguard, mDozing, qsExpanded, panelVisible);
+        }
+        if (mMediaPillController != null) {
+            mMediaPillController.updateVisibilityState(
+                    onKeyguard, mDozing, qsExpanded, panelVisible);
+        }
     }
 
     @VisibleForTesting

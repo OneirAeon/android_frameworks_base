@@ -7248,6 +7248,15 @@ public final class Settings {
         public static final String LOCKSCREEN_PEEK_DISPLAY = "lockscreen_peek_display";
 
         /**
+         * Show a compact media pill centered between lockscreen bottom shortcuts
+         * on non-UDFPS devices when media is active.
+         * 0 - disabled (default)
+         * 1 - enabled
+         * @hide
+         */
+        public static final String LOCKSCREEN_MEDIA_PILL = "lockscreen_media_pill";
+
+        /**
          * @hide
          */
         public static final String STATUSBAR_EXTRA_PADDING_START = "statusbar_extra_padding_start";

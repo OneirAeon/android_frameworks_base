@@ -108,6 +108,8 @@
         android:foreground="@drawable/keyguard_bottom_affordance_selected_border"
         android:visibility="invisible" />
 
+    <include layout="@layout/keyguard_media_pill" />
+
     <include
         android:id="@+id/keyguard_settings_button"
         layout="@layout/keyguard_settings_popup_menu"
