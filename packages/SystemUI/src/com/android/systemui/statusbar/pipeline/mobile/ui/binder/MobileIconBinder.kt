@@ -138,7 +138,7 @@ object MobileIconBinder {
                     launch {
                         combine(
                                 viewModel.icon.distinctUntilChanged(),
-                                viewModel.stackedIcon.distinctUntilChanged(),
+                                viewModel.stackedIcon,
                             ) { icon, stacked ->
                                 Pair(icon, stacked)
                             }
