@@ -102,20 +102,10 @@ public class VolumePanelSlicesAdapter extends
     public class SliceRowViewHolder extends RecyclerView.ViewHolder {
 
         private final SliceView mSliceView;
+        private final Observer<Slice> mSliceObserver;
         private LiveData<Slice> mBoundLiveData;
         private int mBoundPosition = RecyclerView.NO_POSITION;
         private boolean mLastValid = false;
-        private final Observer<Slice> mSliceObserver = slice -> {
-            mSliceView.onChanged(slice);
-            final boolean isValid = slice != null && isValidSlice(slice);
-            if (isValid != mLastValid) {
-                mLastValid = isValid;
-                applySliceVisibilityAndCard(slice, mBoundPosition);
-                if (mBoundPosition != RecyclerView.NO_POSITION) {
-                    itemView.post(() -> notifyDataSetChanged());
-                }
-            }
-        };
 
         void onRecycled() {
             if (mBoundLiveData != null) {
@@ -132,6 +122,17 @@ public class VolumePanelSlicesAdapter extends
             mSliceView.setShowTitleItems(true);
             mSliceView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             mSliceView.setOnSliceActionListener(mOnSliceActionListener);
+            mSliceObserver = slice -> {
+                mSliceView.onChanged(slice);
+                final boolean isValid = slice != null && isValidSlice(slice);
+                if (isValid != mLastValid) {
+                    mLastValid = isValid;
+                    applySliceVisibilityAndCard(slice, mBoundPosition);
+                    if (mBoundPosition != RecyclerView.NO_POSITION) {
+                        itemView.post(() -> notifyDataSetChanged());
+                    }
+                }
+            };
         }
 
         /**
