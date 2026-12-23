@@ -233,7 +233,7 @@ public class ClockBreadcrumbController {
         final ActivityManager.RunningTaskInfo topTask;
         try {
             List<ActivityManager.RunningTaskInfo> tasks =
-                    ActivityTaskManager.getService().getTasks(1);
+                    ActivityTaskManager.getInstance().getTasks(1);
             if (tasks == null || tasks.isEmpty()) return;
             topTask = tasks.get(0);
         } catch (Throwable ignored) {
