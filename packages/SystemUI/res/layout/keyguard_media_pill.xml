@@ -14,72 +14,215 @@
      See the License for the specific language governing permissions and
      limitations under the License.
 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/keyguard_media_pill"
     android:layout_width="match_parent"
-    android:layout_height="@dimen/keyguard_affordance_fixed_height"
+    android:layout_height="wrap_content"
     android:layout_gravity="bottom|center_horizontal"
-    android:layout_marginStart="84dp"
-    android:layout_marginEnd="84dp"
     android:layout_marginBottom="@dimen/keyguard_affordance_vertical_offset"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:paddingStart="6dp"
-    android:paddingEnd="8dp"
-    android:elevation="6dp"
-    android:background="@drawable/keyguard_media_pill_bg"
-    android:clickable="true"
-    android:focusable="true"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:visibility="gone">
 
-    <ImageView
-        android:id="@+id/media_pill_art"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
-        android:scaleType="centerCrop"
-        android:background="@drawable/peek_pill_bg_inactive"
-        android:clipToOutline="true"
-        android:contentDescription="@null" />
-
+    <!-- Collapsed compact pill centered between left and right shortcuts -->
     <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:layout_marginStart="10dp"
-        android:layout_marginEnd="6dp"
-        android:orientation="vertical">
+        android:id="@+id/media_pill_collapsed"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/keyguard_affordance_fixed_height"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginStart="84dp"
+        android:layout_marginEnd="84dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="6dp"
+        android:paddingEnd="8dp"
+        android:elevation="6dp"
+        android:background="@drawable/keyguard_media_pill_bg"
+        android:clickable="true"
+        android:focusable="true">
 
-        <TextView
-            android:id="@+id/media_pill_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:singleLine="true"
-            android:ellipsize="marquee"
-            android:marqueeRepeatLimit="marquee_forever"
-            android:focusable="false"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:textColor="#FFFFFFFF" />
+        <ImageView
+            android:id="@+id/media_pill_art"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:scaleType="centerCrop"
+            android:background="@drawable/peek_pill_bg_inactive"
+            android:clipToOutline="true"
+            android:contentDescription="@null" />
 
-        <TextView
-            android:id="@+id/media_pill_artist"
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:singleLine="true"
-            android:ellipsize="end"
-            android:textSize="11sp"
-            android:textColor="#B3FFFFFF" />
+            android:layout_weight="1"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="6dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/media_pill_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:singleLine="true"
+                android:ellipsize="marquee"
+                android:marqueeRepeatLimit="marquee_forever"
+                android:focusable="false"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="#FFFFFFFF" />
+
+            <TextView
+                android:id="@+id/media_pill_artist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:textSize="11sp"
+                android:textColor="#B3FFFFFF" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/media_pill_toggle"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_media_pill_play"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="@string/controls_media_button_play" />
     </LinearLayout>
 
-    <ImageView
-        android:id="@+id/media_pill_toggle"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
-        android:padding="7dp"
-        android:scaleType="fitCenter"
-        android:src="@drawable/ic_media_pill_play"
-        android:clickable="true"
-        android:focusable="true"
-        android:contentDescription="@string/controls_media_button_play" />
+    <!-- Expanded inline mini media card (prev / play-pause / next + seekbar) -->
+    <LinearLayout
+        android:id="@+id/media_pill_expanded_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="20dp"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="12dp"
+        android:elevation="10dp"
+        android:background="@drawable/peek_preview_card_bg"
+        android:visibility="gone">
 
-</LinearLayout>
+        <LinearLayout
+            android:id="@+id/media_exp_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:clickable="true"
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/media_exp_art"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:scaleType="centerCrop"
+                android:background="@drawable/peek_pill_bg_inactive"
+                android:clipToOutline="true"
+                android:contentDescription="@null" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="8dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/media_exp_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:singleLine="true"
+                    android:ellipsize="marquee"
+                    android:marqueeRepeatLimit="marquee_forever"
+                    android:focusable="false"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:textColor="#FFFFFFFF" />
+
+                <TextView
+                    android:id="@+id/media_exp_artist"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:textSize="12sp"
+                    android:textColor="#B3FFFFFF" />
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/media_exp_collapse"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_media_pill_collapse"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/accessibility_back" />
+        </LinearLayout>
+
+        <SeekBar
+            android:id="@+id/media_exp_seekbar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:progressTint="@android:color/system_accent1_200"
+            android:thumbTint="@android:color/system_accent1_200"
+            android:progressBackgroundTint="#33FFFFFF" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal"
+            android:gravity="center">
+
+            <ImageView
+                android:id="@+id/media_exp_prev"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_media_pill_prev"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/controls_media_button_prev" />
+
+            <ImageView
+                android:id="@+id/media_exp_toggle"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginStart="20dp"
+                android:layout_marginEnd="20dp"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:background="@drawable/peek_pill_bg_active"
+                android:tint="#FF111318"
+                android:src="@drawable/ic_media_pill_play"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/controls_media_button_play" />
+
+            <ImageView
+                android:id="@+id/media_exp_next"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_media_pill_next"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/controls_media_button_next" />
+        </LinearLayout>
+    </LinearLayout>
+
+</FrameLayout>

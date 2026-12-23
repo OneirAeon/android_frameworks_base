@@ -4268,6 +4268,9 @@ public final class NotificationPanelViewController implements ShadeSurface, Dump
 
     /** Called when the user performs a click anywhere in the empty area of the panel. */
     private void onEmptySpaceClick() {
+        if (mMediaPillController != null && mMediaPillController.collapseIfExpanded()) {
+            return;
+        }
         if (mPeekDisplayController != null && mPeekDisplayController.isExpanded()) {
             mPeekDisplayController.collapse(/* notifyClock= */ true);
             return;
