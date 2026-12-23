@@ -327,13 +327,11 @@ open class SettingsPreferenceGroupAdapter(preferenceGroup: PreferenceGroup) :
         val name = preference?.javaClass?.name ?: return false
         return name == "com.android.settingslib.widget.IllustrationPreference"
             || name == "com.android.settings.widget.CardPreference"
-            || name == "com.android.settings.spa.preference.ComposePreference"
     }
 
     private fun isSelfStyledDivider(preference: Preference?): Boolean =
         preference is GroupSectionDividerMixin
             || preference?.javaClass?.name == "com.android.settings.widget.CardPreference"
-            || preference?.javaClass?.name == "com.android.settings.spa.preference.ComposePreference"
 
     private fun isStandaloneCard(preference: Preference?): Boolean {
         val name = preference?.javaClass?.name ?: return false
