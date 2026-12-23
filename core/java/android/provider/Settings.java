@@ -7240,6 +7240,14 @@ public final class Settings {
         public static final String LOCKSCREEN_SHOW_CARRIER = "lockscreen_show_carrier";
 
         /**
+         * Enable compact Motorola-style Peek Display notification bubbles on lockscreen.
+         * 0 - disabled (default)
+         * 1 - enabled
+         * @hide
+         */
+        public static final String LOCKSCREEN_PEEK_DISPLAY = "lockscreen_peek_display";
+
+        /**
          * @hide
          */
         public static final String STATUSBAR_EXTRA_PADDING_START = "statusbar_extra_padding_start";

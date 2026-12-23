@@ -36,6 +36,7 @@ import static com.android.systemui.statusbar.notification.stack.StackStateAnimat
 import static com.android.systemui.util.kotlin.JavaAdapterKt.collectFlow;
 
 import android.animation.ObjectAnimator;
+import android.app.Notification;
 import android.content.res.Configuration;
 import android.graphics.Point;
 import android.os.Trace;
@@ -2172,6 +2173,59 @@ public class NotificationStackScrollLayoutController implements Dumpable {
                         mJankMonitor.cancel(CUJ_NOTIFICATION_SHADE_SCROLL_FLING);
                     }
                     break;
+            }
+        }
+    }
+
+    private boolean mPeekHideRows = false;
+
+    public void addPeekCollectionListener(NotifCollectionListener listener) {
+        if (mNotifPipeline != null && listener != null) {
+            mNotifPipeline.addCollectionListener(listener);
+        }
+    }
+
+    public void removePeekCollectionListener(NotifCollectionListener listener) {
+        if (mNotifPipeline != null && listener != null) {
+            mNotifPipeline.removeCollectionListener(listener);
+        }
+    }
+
+    public List<NotificationEntry> getPeekVisibleEntries() {
+        List<NotificationEntry> result = new ArrayList<>();
+        if (mNotifPipeline == null) return result;
+        for (NotificationEntry entry : mNotifPipeline.getAllNotifs()) {
+            if (entry == null || entry.getSbn() == null) continue;
+            Notification n = entry.getSbn().getNotification();
+            if (n == null) continue;
+            if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
+            if (Notification.CATEGORY_TRANSPORT.equals(n.category)) continue;
+            if (n.extras != null && n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) {
+                continue;
+            }
+            if (entry.getSbn().isOngoing() && !entry.getSbn().isClearable()) continue;
+            result.add(entry);
+        }
+        return result;
+    }
+
+    public void dismissPeekNotification(NotificationEntry entry) {
+        if (entry == null || mNotifCollection == null) return;
+        try {
+            mNotifCollection.dismissNotification(entry, getDismissedByUserStats(entry));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public void setPeekHideRows(boolean hide) {
+        if (!hide && !mPeekHideRows) return;
+        mPeekHideRows = hide;
+        final int count = mView.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = mView.getChildAt(i);
+            if (child instanceof ExpandableNotificationRow) {
+                child.setAlpha(hide ? 0f : 1f);
+                child.setVisibility(hide ? View.INVISIBLE : View.VISIBLE);
             }
         }
     }

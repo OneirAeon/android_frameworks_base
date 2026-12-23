@@ -213,6 +213,7 @@ import com.android.systemui.statusbar.phone.KeyguardBottomAreaViewController;
 import com.android.systemui.statusbar.phone.KeyguardBypassController;
 import com.android.systemui.statusbar.phone.KeyguardClockPositionAlgorithm;
 import com.android.systemui.statusbar.phone.KeyguardStatusBarViewController;
+import com.android.systemui.statusbar.phone.PeekDisplayController;
 import com.android.systemui.statusbar.phone.LockscreenGestureLogger;
 import com.android.systemui.statusbar.phone.LockscreenGestureLogger.LockscreenUiEvent;
 import com.android.systemui.statusbar.phone.ScreenOffAnimationController;
@@ -643,6 +644,8 @@ public final class NotificationPanelViewController implements ShadeSurface, Dump
     private boolean mBlockedGesturalNavigation = false;
 
     private IslandView mNotifIsland;
+    private PeekDisplayController mPeekDisplayController;
+    private boolean mPeekAnimateClock = false;
     private NotificationStackScrollLayout mNotificationStackScroller;
     private boolean mUseIslandNotification;
     private boolean mUseHeadsUp;
@@ -1133,6 +1136,20 @@ public final class NotificationPanelViewController implements ShadeSurface, Dump
         mNotificationStackScroller = mView.findViewById(R.id.notification_stack_scroller);
         mNotifIsland = mView.findViewById(R.id.notification_island);
         mNotifIsland.setScroller(mNotificationStackScroller);
+
+        View peekContainer = mView.findViewById(R.id.peek_display_container);
+        if (peekContainer != null) {
+            mPeekDisplayController = new PeekDisplayController(
+                    mView.getContext(),
+                    peekContainer,
+                    mNotificationStackScrollLayoutController,
+                    mActivityStarter,
+                    () -> {
+                        mPeekAnimateClock = true;
+                        updateClockAppearance();
+                        mPeekAnimateClock = false;
+                    });
+        }
 
         initBottomArea();
 
@@ -1685,9 +1702,11 @@ public final class NotificationPanelViewController implements ShadeSurface, Dump
     }
 
     private void updateClockAppearance() {
+        updatePeekDisplayState();
         int userSwitcherPreferredY = mStatusBarHeaderHeightKeyguard;
         boolean bypassEnabled = mKeyguardBypassController.getBypassEnabled();
-        boolean shouldAnimateClockChange = mScreenOffAnimationController.shouldAnimateClockChange();
+        boolean shouldAnimateClockChange = mPeekAnimateClock
+                || mScreenOffAnimationController.shouldAnimateClockChange();
         if (migrateClocksToBlueprint()) {
             mKeyguardClockInteractor.setClockSize(computeDesiredClockSize());
         } else {
@@ -1780,6 +1799,9 @@ public final class NotificationPanelViewController implements ShadeSurface, Dump
 
     @ClockSize
     private int computeDesiredClockSizeForSingleShade() {
+        if (mPeekDisplayController != null && mPeekDisplayController.isPeekActiveOnKeyguard()) {
+            return mPeekDisplayController.isExpanded() ? SMALL : LARGE;
+        }
         if (hasVisibleNotifications(true)) {
             return SMALL;
         }
@@ -3258,6 +3280,7 @@ public final class NotificationPanelViewController implements ShadeSurface, Dump
         mDozing = dozing;
         // TODO (b/) make listeners for this
         mNotificationStackScrollLayoutController.setDozing(mDozing, animate);
+        updatePeekDisplayState();
         if (keyguardBottomAreaRefactor()) {
             mKeyguardInteractor.setAnimateDozingTransitions(animate);
         } else {
@@ -4233,7 +4256,21 @@ public final class NotificationPanelViewController implements ShadeSurface, Dump
 
     /** Called when the user performs a click anywhere in the empty area of the panel. */
     private void onEmptySpaceClick() {
+        if (mPeekDisplayController != null && mPeekDisplayController.isExpanded()) {
+            mPeekDisplayController.collapse(/* notifyClock= */ true);
+            return;
+        }
         onMiddleClicked();
+    }
+
+    private void updatePeekDisplayState() {
+        if (mPeekDisplayController == null) return;
+        boolean onKeyguard = mBarState == KEYGUARD;
+        boolean qsExpanded = mQsController != null && mQsController.getExpanded();
+        boolean panelVisible = mExpandedFraction > 0.5f
+                && !mKeyguardStateController.isKeyguardFadingAway();
+        mPeekDisplayController.updateVisibilityState(
+                onKeyguard, mDozing, qsExpanded, panelVisible);
     }
 
     @VisibleForTesting
@@ -4562,6 +4599,7 @@ public final class NotificationPanelViewController implements ShadeSurface, Dump
             // TODO: maybe add a listener for barstate
             mBarState = statusBarState;
             mQsController.setBarState(statusBarState);
+            updatePeekDisplayState();
 
             boolean fromShadeToKeyguard = statusBarState == KEYGUARD
                     && (oldState == SHADE || oldState == SHADE_LOCKED);
