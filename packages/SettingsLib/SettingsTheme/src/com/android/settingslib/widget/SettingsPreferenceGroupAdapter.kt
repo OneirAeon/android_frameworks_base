@@ -23,6 +23,7 @@ import android.os.Looper
 import android.util.Log
 import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
 import androidx.annotation.DrawableRes
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -54,6 +55,7 @@ open class SettingsPreferenceGroupAdapter(preferenceGroup: PreferenceGroup) :
     private var mGroupPaddingStart = 0
     private var mNormalPaddingEnd = 0
     private var mGroupPaddingEnd = 0
+    private var mStandaloneGap = 0
     @DrawableRes private var mLegacyBackgroundRes: Int
 
     private val mHandler = Handler(Looper.getMainLooper())
@@ -68,6 +70,8 @@ open class SettingsPreferenceGroupAdapter(preferenceGroup: PreferenceGroup) :
         mNormalPaddingEnd =
             context.resources.getDimensionPixelSize(R.dimen.settingslib_expressive_space_small1)
         mGroupPaddingEnd = mNormalPaddingEnd * 2
+        mStandaloneGap =
+            context.resources.getDimensionPixelSize(R.dimen.settingslib_expressive_space_extrasmall6)
         val outValue = TypedValue()
         context.theme.resolveAttribute(
             android.R.attr.selectableItemBackground,
@@ -139,6 +143,15 @@ open class SettingsPreferenceGroupAdapter(preferenceGroup: PreferenceGroup) :
             // If the preference is a group divider, skip this index (resulting in new group)
             if (isGroupDivider(preference)) {
                 itemPositionStates[i] = 0
+                continue
+            }
+
+            // Standalone cards (e.g. UsageProgressBarPreference, LayoutPreference) get their
+            // own fully rounded card and break adjacent groups.
+            if (isStandaloneCard(preference)) {
+                closeGroup(itemPositionStates, prevItemIndex)
+                itemPositionStates[i] = android.R.attr.state_single
+                prevItemIndex = -2
                 continue
             }
 
@@ -218,10 +231,18 @@ open class SettingsPreferenceGroupAdapter(preferenceGroup: PreferenceGroup) :
             if (backgroundRes != 0) {
                 v.clipToOutline = true
                 v.setBackgroundResource(backgroundRes)
-            } else if (item !is GroupSectionDividerMixin) {
+            } else if (!isSelfStyledDivider(item)) {
                 // Preserve self-managed backgrounds (e.g. BannerMessagePreference card tint)
                 v.clipToOutline = false
                 v.setBackgroundResource(0)
+            }
+        }
+        val lp = v.layoutParams as? ViewGroup.MarginLayoutParams
+        if (lp != null) {
+            val targetBottomMargin = if (isStandaloneCard(item)) mStandaloneGap else 0
+            if (lp.bottomMargin != targetBottomMargin) {
+                lp.bottomMargin = targetBottomMargin
+                v.layoutParams = lp
             }
         }
     }
@@ -235,7 +256,8 @@ open class SettingsPreferenceGroupAdapter(preferenceGroup: PreferenceGroup) :
         val positionState = mItemPositionStates[position]
         return when {
             // This item handles edge to edge itself
-            item is NormalPaddingMixin && item is GroupSectionDividerMixin -> 0 to 0
+            (item is NormalPaddingMixin && item is GroupSectionDividerMixin)
+                || isBackgroundlessDivider(item) -> 0 to 0
             // Item is placed directly on screen needs to have extra padding
             item is OnScreenWidgetMixin -> {
                 val extraPadding = item.context.resources.getDimensionPixelSize(
@@ -299,7 +321,25 @@ open class SettingsPreferenceGroupAdapter(preferenceGroup: PreferenceGroup) :
 
     protected fun isGroupDivider(preference: Preference) =
         preference is GroupSectionDividerMixin || preference is PreferenceCategory
-                || preference is SpacePreference
+                || preference is SpacePreference || isBackgroundlessDivider(preference)
+
+    private fun isBackgroundlessDivider(preference: Preference?): Boolean {
+        val name = preference?.javaClass?.name ?: return false
+        return name == "com.android.settingslib.widget.IllustrationPreference"
+            || name == "com.android.settings.widget.CardPreference"
+            || name == "com.android.settings.spa.preference.ComposePreference"
+    }
+
+    private fun isSelfStyledDivider(preference: Preference?): Boolean =
+        preference is GroupSectionDividerMixin
+            || preference?.javaClass?.name == "com.android.settings.widget.CardPreference"
+            || preference?.javaClass?.name == "com.android.settings.spa.preference.ComposePreference"
+
+    private fun isStandaloneCard(preference: Preference?): Boolean {
+        val name = preference?.javaClass?.name ?: return false
+        return name == "com.android.settingslib.widget.UsageProgressBarPreference"
+            || name == "com.android.settingslib.widget.LayoutPreference"
+    }
 
     companion object {
         private const val TAG = "SettingsPrefGroupAdapter"

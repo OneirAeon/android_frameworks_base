@@ -30,6 +30,7 @@
         android:layout_gravity="center"
         android:gravity="center_vertical"
         android:paddingHorizontal="@dimen/settingslib_illustration_padding"
+        android:paddingVertical="@dimen/settingslib_illustration_padding"
         android:orientation="vertical">
 
         <ImageView
