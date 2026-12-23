@@ -6319,6 +6319,22 @@ public final class Settings {
         public static final String STATUSBAR_CLOCK_CHIP = "statusbar_clock_chip";
 
         /**
+         * Show a temporary back breadcrumb pill in the status bar clock slot
+         * when switching between apps.
+         * 0 - disabled (default)
+         * 1 - enabled
+         * @hide
+         */
+        public static final String STATUSBAR_CLOCK_BREADCRUMB = "statusbar_clock_breadcrumb";
+
+        /**
+         * Duration in seconds for the status bar clock back breadcrumb chip.
+         * @hide
+         */
+        public static final String STATUSBAR_CLOCK_BREADCRUMB_TIMEOUT =
+                "statusbar_clock_breadcrumb_timeout";
+
+        /**
          * Battery style
          * @hide
          */

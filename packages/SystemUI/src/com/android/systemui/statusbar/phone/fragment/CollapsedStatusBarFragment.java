@@ -54,6 +54,7 @@ import com.android.systemui.statusbar.events.SystemStatusAnimationCallback;
 import com.android.systemui.statusbar.events.SystemStatusAnimationScheduler;
 import com.android.systemui.statusbar.notification.icon.ui.viewbinder.NotificationIconContainerStatusBarViewBinder;
 import com.android.systemui.statusbar.notification.shared.NotificationIconContainerRefactor;
+import com.android.systemui.statusbar.phone.ClockBreadcrumbController;
 import com.android.systemui.statusbar.phone.ClockController;
 import com.android.systemui.statusbar.phone.NotificationIconAreaController;
 import com.android.systemui.statusbar.phone.NotificationIconContainer;
@@ -70,6 +71,7 @@ import com.android.systemui.statusbar.phone.ongoingcall.OngoingCallListener;
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.CollapsedStatusBarViewBinder;
 import com.android.systemui.statusbar.pipeline.shared.ui.binder.StatusBarVisibilityChangeListener;
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.CollapsedStatusBarViewModel;
+import com.android.systemui.statusbar.policy.Clock;
 import com.android.systemui.statusbar.policy.KeyguardStateController;
 import com.android.systemui.statusbar.window.StatusBarWindowStateController;
 import com.android.systemui.statusbar.window.StatusBarWindowStateListener;
@@ -106,6 +108,10 @@ public class CollapsedStatusBarFragment extends Fragment implements CommandQueue
             Settings.Secure.STATUS_BAR_SHOW_VIBRATE_ICON;
     private static final String STATUSBAR_CLOCK_CHIP =
             "system:" + Settings.System.STATUSBAR_CLOCK_CHIP;
+    private static final String STATUSBAR_CLOCK_BREADCRUMB =
+            "system:" + Settings.System.STATUSBAR_CLOCK_BREADCRUMB;
+    private static final String STATUSBAR_CLOCK_BREADCRUMB_TIMEOUT =
+            "system:" + Settings.System.STATUSBAR_CLOCK_BREADCRUMB_TIMEOUT;
 
     public static final String TAG = "CollapsedStatusBarFragment";
     private static final String EXTRA_PANEL_STATE = "panel_state";
@@ -159,6 +165,7 @@ public class CollapsedStatusBarFragment extends Fragment implements CommandQueue
     private final DemoModeController mDemoModeController;
 
     private ClockController mClockController;
+    private ClockBreadcrumbController mClockBreadcrumbController;
     private boolean mShowSBClockBg;
 
     private List<String> mBlockedIcons = new ArrayList<>();
@@ -365,6 +372,7 @@ public class CollapsedStatusBarFragment extends Fragment implements CommandQueue
         mCenterClockView = mStatusBar.findViewById(R.id.clock_center);
         mRightClockView = mStatusBar.findViewById(R.id.clock_right);
         mLeftLogo = mStatusBar.findViewById(R.id.statusbar_logo);
+        initClockBreadcrumb();
         showEndSideContent(false);
         showClock(false);
         initOperatorName();
@@ -427,6 +435,11 @@ public class CollapsedStatusBarFragment extends Fragment implements CommandQueue
         mAnimationScheduler.addCallback(this);
         mTunerService.addTunable(this, STATUS_BAR_SHOW_VIBRATE_ICON);
         mTunerService.addTunable(this, STATUSBAR_CLOCK_CHIP);
+        mTunerService.addTunable(this, STATUSBAR_CLOCK_BREADCRUMB);
+        mTunerService.addTunable(this, STATUSBAR_CLOCK_BREADCRUMB_TIMEOUT);
+        if (mClockBreadcrumbController != null) {
+            mClockBreadcrumbController.start();
+        }
     }
 
     @Override
@@ -438,10 +451,17 @@ public class CollapsedStatusBarFragment extends Fragment implements CommandQueue
         mClockController.removeTunable();
         mOngoingCallController.removeCallback(mOngoingCallListener);
         mAnimationScheduler.removeCallback(this);
+        if (mClockBreadcrumbController != null) {
+            mClockBreadcrumbController.stop();
+        }
     }
 
     @Override
     public void onDestroyView() {
+        if (mClockBreadcrumbController != null) {
+            mClockBreadcrumbController.stop();
+            mClockBreadcrumbController = null;
+        }
         super.onDestroyView();
         mStatusBarIconController.removeIconGroup(mDarkIconManager);
         mCarrierConfigTracker.removeCallback(mCarrierConfigCallback);
@@ -473,6 +493,19 @@ public class CollapsedStatusBarFragment extends Fragment implements CommandQueue
                 mShowSBClockBg = 
                         TunerService.parseIntegerSwitch(newValue, false);
                 updateStatusBarClock();
+                break;
+            case STATUSBAR_CLOCK_BREADCRUMB:
+                if (mClockBreadcrumbController != null) {
+                    mClockBreadcrumbController.setEnabled(
+                            TunerService.parseIntegerSwitch(newValue, false));
+                }
+                break;
+            case STATUSBAR_CLOCK_BREADCRUMB_TIMEOUT:
+                if (mClockBreadcrumbController != null) {
+                    mClockBreadcrumbController.setTimeoutSeconds(
+                            TunerService.parseInteger(
+                                    newValue, ClockBreadcrumbController.DEFAULT_TIMEOUT_SEC));
+                }
                 break;
             default:
                 break;
@@ -587,6 +620,10 @@ public class CollapsedStatusBarFragment extends Fragment implements CommandQueue
         if (newModel.getShowNotificationIcons() != previousModel.getShowNotificationIcons()
                 || newModel.getShowOngoingCallChip() != previousModel.getShowOngoingCallChip()) {
             updateNotificationIconAreaAndCallChip(animate);
+        }
+
+        if (mClockBreadcrumbController != null) {
+            mClockBreadcrumbController.onVisibilityConditionsChanged();
         }
 
         if (mClockController.getClock() == null)
@@ -749,6 +786,11 @@ public class CollapsedStatusBarFragment extends Fragment implements CommandQueue
     }
 
     private void showClock(boolean animate) {
+        if (mClockBreadcrumbController != null
+                && mClockBreadcrumbController.isShowing()
+                && mClockController.getClock() == mClockView) {
+            return;
+        }
         animateShow(mClockController.getClock(), animate);
     }
 
@@ -878,6 +920,28 @@ public class CollapsedStatusBarFragment extends Fragment implements CommandQueue
     private void initOngoingCallChip() {
         mOngoingCallController.addCallback(mOngoingCallListener);
         mOngoingCallController.setChipView(mOngoingCallChip);
+    }
+
+    private void initClockBreadcrumb() {
+        View breadcrumbChip = mStatusBar.findViewById(R.id.clock_breadcrumb_chip);
+        mClockBreadcrumbController = new ClockBreadcrumbController(
+                getContext(),
+                breadcrumbChip,
+                new ClockBreadcrumbController.Host() {
+                    @Override
+                    public boolean canShowBreadcrumb() {
+                        return mLastModifiedVisibility.getShowClock()
+                                && !mLastModifiedVisibility.getShowOngoingCallChip()
+                                && !mKeyguardStateController.isShowing()
+                                && !mStatusBarStateController.isDozing()
+                                && mShadeExpansionStateManager.isClosed();
+                    }
+
+                    @Override
+                    public Clock getLeftClockView() {
+                        return mClockView instanceof Clock ? (Clock) mClockView : null;
+                    }
+                });
     }
 
     @Override

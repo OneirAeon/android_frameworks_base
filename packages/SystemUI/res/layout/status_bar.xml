@@ -111,6 +111,8 @@
                         systemui:isStatusBar="true"
                     />
 
+                    <include layout="@layout/clock_breadcrumb_chip" />
+
                     <include layout="@layout/ongoing_call_chip" />
 
                     <com.android.systemui.statusbar.AlphaOptimizedFrameLayout
