@@ -941,6 +941,11 @@ public class CollapsedStatusBarFragment extends Fragment implements CommandQueue
                     public Clock getLeftClockView() {
                         return mClockView instanceof Clock ? (Clock) mClockView : null;
                     }
+
+                    @Override
+                    public boolean isLeftClockActive() {
+                        return mClockController != null && mClockController.getClock() == mClockView;
+                    }
                 });
     }
 

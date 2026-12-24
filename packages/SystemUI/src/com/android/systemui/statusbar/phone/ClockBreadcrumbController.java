@@ -28,6 +28,10 @@ import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.os.UserHandle;
+import android.provider.Settings;
+import android.util.Log;
 import android.view.View;
 import android.widget.ImageView;
 
@@ -51,7 +55,12 @@ import java.util.concurrent.Executors;
  */
 public class ClockBreadcrumbController {
 
+    private static final String TAG = "ClockBreadcrumb";
     private static final long ANIM_DURATION_MS = 180L;
+    private static final long HOME_RESET_DELAY_MS = 1500L;
+    private static final long PENDING_SHOW_WINDOW_MS = 1500L;
+    private static final int MIN_CHIP_WIDTH_DP = 40;
+    private static final int MAX_CHIP_WIDTH_DP = 68;
     private static final int MIN_TIMEOUT_SEC = 3;
     private static final int MAX_TIMEOUT_SEC = 15;
     public static final int DEFAULT_TIMEOUT_SEC = 6;
@@ -67,10 +76,12 @@ public class ClockBreadcrumbController {
     public interface Host {
         boolean canShowBreadcrumb();
         Clock getLeftClockView();
+        boolean isLeftClockActive();
     }
 
     private final Context mContext;
     private final View mChipView;
+    private final View mChipBgView;
     private final ImageView mAppIconView;
     private final Host mHost;
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
@@ -90,10 +101,21 @@ public class ClockBreadcrumbController {
     private volatile int mPrevTaskId = -1;
     private volatile String mPrevPkg = null;
 
+    private int mPendingShowTaskId = -1;
+    private Drawable mPendingShowIcon = null;
+    private long mPendingShowDeadlineMs = 0L;
+
     private String mCachedIconPkg = null;
     private Drawable mCachedIcon = null;
 
     private final Runnable mHideRunnable = () -> hideChip(/* animate= */ true);
+    private final Runnable mHomeResetRunnable = () -> {
+        mCurrentTaskId = -1;
+        mCurrentPkg = null;
+        mPrevTaskId = -1;
+        mPrevPkg = null;
+        clearPendingShow();
+    };
 
     private final BroadcastReceiver mScreenOffReceiver = new BroadcastReceiver() {
         @Override
@@ -119,6 +141,8 @@ public class ClockBreadcrumbController {
     public ClockBreadcrumbController(Context context, View chipView, Host host) {
         mContext = context.getApplicationContext();
         mChipView = chipView;
+        mChipBgView = chipView != null
+                ? chipView.findViewById(R.id.clock_breadcrumb_chip_bg) : null;
         mAppIconView = chipView != null
                 ? chipView.findViewById(R.id.clock_breadcrumb_app_icon) : null;
         mHost = host;
@@ -141,6 +165,17 @@ public class ClockBreadcrumbController {
     public void start() {
         mRunning = true;
         refreshHomePackages();
+        // Sync directly from Settings as a safeguard in case TunerService delivery lags.
+        mEnabled = Settings.System.getIntForUser(
+                mContext.getContentResolver(),
+                Settings.System.STATUSBAR_CLOCK_BREADCRUMB,
+                0,
+                UserHandle.USER_CURRENT) == 1;
+        setTimeoutSeconds(Settings.System.getIntForUser(
+                mContext.getContentResolver(),
+                Settings.System.STATUSBAR_CLOCK_BREADCRUMB_TIMEOUT,
+                DEFAULT_TIMEOUT_SEC,
+                UserHandle.USER_CURRENT));
         syncRegistration();
     }
 
@@ -153,6 +188,17 @@ public class ClockBreadcrumbController {
     public void onVisibilityConditionsChanged() {
         if (mChipShowing && !mHost.canShowBreadcrumb()) {
             hideChip(/* animate= */ false);
+            return;
+        }
+        if (!mChipShowing && mPendingShowIcon != null && mRunning && mEnabled) {
+            if (SystemClock.uptimeMillis() > mPendingShowDeadlineMs
+                    || mPendingShowTaskId != mPrevTaskId) {
+                clearPendingShow();
+            } else if (mHost.canShowBreadcrumb()) {
+                Drawable icon = mPendingShowIcon;
+                clearPendingShow();
+                showChip(icon);
+            }
         }
     }
 
@@ -190,6 +236,8 @@ public class ClockBreadcrumbController {
                 }
                 mReceiverRegistered = false;
             }
+            mMainHandler.removeCallbacks(mHomeResetRunnable);
+            clearPendingShow();
             hideChip(/* animate= */ false);
             mCurrentTaskId = -1;
             mCurrentPkg = null;
@@ -228,41 +276,51 @@ public class ClockBreadcrumbController {
         exec.execute(this::checkTopTaskBackground);
     }
 
+    private void clearPendingShow() {
+        mPendingShowTaskId = -1;
+        mPendingShowIcon = null;
+        mPendingShowDeadlineMs = 0L;
+    }
+
     private void checkTopTaskBackground() {
         if (!mRunning || !mEnabled) return;
-        final ActivityManager.RunningTaskInfo topTask;
+        final List<ActivityManager.RunningTaskInfo> tasks;
         try {
-            List<ActivityManager.RunningTaskInfo> tasks =
-                    ActivityTaskManager.getInstance().getTasks(1);
-            if (tasks == null || tasks.isEmpty()) return;
-            topTask = tasks.get(0);
-        } catch (Throwable ignored) {
+            tasks = ActivityTaskManager.getInstance().getTasks(5);
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to query running tasks", t);
             return;
         }
+        if (tasks == null || tasks.isEmpty()) return;
 
-        if (topTask == null || topTask.topActivity == null) return;
-        final int windowingMode = topTask.getWindowingMode();
-        if (windowingMode == WindowConfiguration.WINDOWING_MODE_PINNED) {
-            return;
+        ActivityManager.RunningTaskInfo topTask = null;
+        String topPkg = null;
+        for (ActivityManager.RunningTaskInfo candidate : tasks) {
+            if (candidate == null || candidate.topActivity == null) continue;
+            if (candidate.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_PINNED) {
+                continue;
+            }
+            String pkg = candidate.topActivity.getPackageName();
+            if (pkg == null || IGNORED_PACKAGES.contains(pkg)) continue;
+            topTask = candidate;
+            topPkg = pkg;
+            break;
         }
-
-        final String topPkg = topTask.topActivity.getPackageName();
-        if (topPkg == null) return;
+        if (topTask == null || topPkg == null) return;
         final int topTaskId = topTask.taskId;
 
-        if (IGNORED_PACKAGES.contains(topPkg)) {
+        if (mHomePackages.contains(topPkg)) {
+            // Defer clearing the chain so transient Quickstep/Recents transitions stay intact.
+            mMainHandler.removeCallbacks(mHomeResetRunnable);
+            mMainHandler.post(() -> {
+                clearPendingShow();
+                hideChip(/* animate= */ true);
+            });
+            mMainHandler.postDelayed(mHomeResetRunnable, HOME_RESET_DELAY_MS);
             return;
         }
 
-        if (mHomePackages.contains(topPkg)) {
-            // Going Home breaks the app-to-app breadcrumb chain.
-            mCurrentTaskId = -1;
-            mCurrentPkg = null;
-            mPrevTaskId = -1;
-            mPrevPkg = null;
-            mMainHandler.post(() -> hideChip(/* animate= */ true));
-            return;
-        }
+        mMainHandler.removeCallbacks(mHomeResetRunnable);
 
         if (topTaskId == mCurrentTaskId || topPkg.equals(mCurrentPkg)) {
             return;
@@ -286,7 +344,14 @@ public class ClockBreadcrumbController {
         final int expectedPrevTaskId = oldTaskId;
         mMainHandler.post(() -> {
             if (!mRunning || !mEnabled || mPrevTaskId != expectedPrevTaskId) return;
-            if (!mHost.canShowBreadcrumb()) return;
+            if (!mHost.canShowBreadcrumb()) {
+                // Defer briefly (e.g., shade still animating closed after tapping a notification).
+                mPendingShowTaskId = expectedPrevTaskId;
+                mPendingShowIcon = icon;
+                mPendingShowDeadlineMs = SystemClock.uptimeMillis() + PENDING_SHOW_WINDOW_MS;
+                return;
+            }
+            clearPendingShow();
             showChip(icon);
         });
     }
@@ -312,12 +377,26 @@ public class ClockBreadcrumbController {
         mMainHandler.removeCallbacks(mHideRunnable);
         mAppIconView.setImageDrawable(icon);
 
-        Clock leftClock = mHost.getLeftClockView();
-        if (leftClock != null && leftClock.getVisibility() == View.VISIBLE) {
-            leftClock.animate().cancel();
-            leftClock.setVisibility(View.GONE);
-            leftClock.setAlpha(1f);
-            mHidLeftClock = true;
+        final float density = mContext.getResources().getDisplayMetrics().density;
+        final int minPx = Math.round(MIN_CHIP_WIDTH_DP * density);
+        final int maxPx = Math.round(MAX_CHIP_WIDTH_DP * density);
+        int targetMinWidth = minPx;
+
+        if (mHost.isLeftClockActive()) {
+            Clock leftClock = mHost.getLeftClockView();
+            if (leftClock != null && leftClock.getVisibility() == View.VISIBLE) {
+                int clockWidth = leftClock.getWidth();
+                if (clockWidth > 0) {
+                    targetMinWidth = Math.max(minPx, Math.min(maxPx, clockWidth));
+                }
+                leftClock.animate().cancel();
+                leftClock.setVisibility(View.GONE);
+                leftClock.setAlpha(1f);
+                mHidLeftClock = true;
+            }
+        }
+        if (mChipBgView != null) {
+            mChipBgView.setMinimumWidth(targetMinWidth);
         }
 
         mChipShowing = true;
@@ -372,6 +451,7 @@ public class ClockBreadcrumbController {
 
     private void restoreClock(boolean shouldRestore, boolean animate) {
         if (!shouldRestore) return;
+        if (!mHost.isLeftClockActive()) return;
         Clock leftClock = mHost.getLeftClockView();
         if (leftClock == null) return;
         if (!mHost.canShowBreadcrumb()) return;
@@ -402,8 +482,8 @@ public class ClockBreadcrumbController {
                 if (am != null) {
                     am.moveTaskToFront(targetTaskId, 0);
                 }
-            } catch (Throwable ignored) {
-                // Task may have been dismissed or force-stopped; fail quietly.
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to move task " + targetTaskId + " to front", t);
             }
         });
     }
