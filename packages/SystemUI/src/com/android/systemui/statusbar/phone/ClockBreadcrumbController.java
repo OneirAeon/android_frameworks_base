@@ -40,9 +40,9 @@ import com.android.systemui.shared.system.TaskStackChangeListener;
 import com.android.systemui.shared.system.TaskStackChangeListeners;
 import com.android.systemui.statusbar.policy.Clock;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -73,6 +73,15 @@ public class ClockBreadcrumbController {
             "com.google.android.packageinstaller"
     );
 
+    // Explicit fallback blacklist so home launchers (homescreen/app drawer) never trigger
+    // breadcrumbs even during early boot before PackageManager resolves CATEGORY_HOME.
+    private static final Set<String> HOME_PACKAGE_BLACKLIST = Set.of(
+            "com.android.launcher3",
+            "com.android.launcher",
+            "org.lineageos.trebuchet",
+            "com.google.android.apps.nexuslauncher"
+    );
+
     public interface Host {
         boolean canShowBreadcrumb();
         Clock getLeftClockView();
@@ -85,7 +94,7 @@ public class ClockBreadcrumbController {
     private final ImageView mAppIconView;
     private final Host mHost;
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
-    private final Set<String> mHomePackages = new HashSet<>();
+    private final Set<String> mHomePackages = ConcurrentHashMap.newKeySet();
 
     private ExecutorService mBgExecutor;
     private boolean mEnabled = false;
@@ -252,10 +261,18 @@ public class ClockBreadcrumbController {
 
     private void refreshHomePackages() {
         mHomePackages.clear();
+        mHomePackages.addAll(HOME_PACKAGE_BLACKLIST);
         try {
             PackageManager pm = mContext.getPackageManager();
             Intent homeIntent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
-            List<ResolveInfo> resolvers = pm.queryIntentActivities(homeIntent, 0);
+            ResolveInfo defaultHome = pm.resolveActivity(
+                    homeIntent, PackageManager.MATCH_DEFAULT_ONLY);
+            if (defaultHome != null && defaultHome.activityInfo != null
+                    && defaultHome.activityInfo.packageName != null) {
+                mHomePackages.add(defaultHome.activityInfo.packageName);
+            }
+            List<ResolveInfo> resolvers = pm.queryIntentActivities(
+                    homeIntent, PackageManager.MATCH_ALL);
             if (resolvers != null) {
                 for (ResolveInfo ri : resolvers) {
                     if (ri != null && ri.activityInfo != null
@@ -264,8 +281,27 @@ public class ClockBreadcrumbController {
                     }
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to resolve home launcher packages", t);
         }
+    }
+
+    private boolean isHomePackage(String pkg) {
+        return pkg != null && (HOME_PACKAGE_BLACKLIST.contains(pkg) || mHomePackages.contains(pkg));
+    }
+
+    private boolean isHomeOrLauncherTask(ActivityManager.RunningTaskInfo task, String pkg) {
+        if (isHomePackage(pkg)) {
+            return true;
+        }
+        if (task.configuration != null && task.configuration.windowConfiguration != null) {
+            int activityType = task.configuration.windowConfiguration.getActivityType();
+            if (activityType == WindowConfiguration.ACTIVITY_TYPE_HOME
+                    || activityType == WindowConfiguration.ACTIVITY_TYPE_RECENTS) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void scheduleTopTaskCheck() {
@@ -309,7 +345,7 @@ public class ClockBreadcrumbController {
         if (topTask == null || topPkg == null) return;
         final int topTaskId = topTask.taskId;
 
-        if (mHomePackages.contains(topPkg)) {
+        if (isHomeOrLauncherTask(topTask, topPkg)) {
             // Defer clearing the chain so transient Quickstep/Recents transitions stay intact.
             mMainHandler.removeCallbacks(mHomeResetRunnable);
             mMainHandler.post(() -> {
@@ -331,7 +367,7 @@ public class ClockBreadcrumbController {
         mCurrentTaskId = topTaskId;
         mCurrentPkg = topPkg;
 
-        if (oldTaskId == -1 || oldPkg == null) {
+        if (oldTaskId == -1 || oldPkg == null || isHomePackage(oldPkg)) {
             return;
         }
 
