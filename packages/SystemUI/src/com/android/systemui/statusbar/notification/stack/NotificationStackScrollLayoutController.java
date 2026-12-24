@@ -2228,11 +2228,23 @@ public class NotificationStackScrollLayoutController implements Dumpable {
     }
 
     public void setPeekHideRows(boolean hide) {
+        setPeekDisplayState(hide, null, null, 0);
+    }
+
+    public void setPeekDisplayState(boolean hide, @Nullable String selectedPkg,
+            @Nullable String selectedKey, int anchorBottomPx) {
         if (!hide && !mPeekHideRows) return;
         mPeekHideRows = hide;
         if (mView != null) {
-            mView.setPeekHideRows(hide);
+            mView.setPeekDisplayState(hide, selectedPkg, selectedKey, anchorBottomPx);
         }
+    }
+
+    public int getNsslTopOnScreen() {
+        if (mView == null) return 0;
+        int[] loc = new int[2];
+        mView.getLocationOnScreen(loc);
+        return loc[1];
     }
 
     private class NotifStackControllerImpl implements NotifStackController {

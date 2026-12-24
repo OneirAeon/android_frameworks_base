@@ -26,86 +26,8 @@
     android:clipToPadding="false"
     android:visibility="gone">
 
-    <!-- Expanded single-app notification preview card -->
-    <LinearLayout
-        android:id="@+id/peek_preview_card"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="20dp"
-        android:layout_marginEnd="20dp"
-        android:layout_marginBottom="12dp"
-        android:paddingStart="16dp"
-        android:paddingEnd="12dp"
-        android:paddingTop="14dp"
-        android:paddingBottom="14dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:elevation="8dp"
-        android:background="@drawable/peek_preview_card_bg"
-        android:clickable="true"
-        android:focusable="true"
-        android:visibility="gone">
-
-        <ImageView
-            android:id="@+id/peek_card_icon"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:scaleType="fitCenter"
-            android:tint="@android:color/system_accent1_200"
-            android:contentDescription="@null" />
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="14dp"
-            android:layout_marginEnd="8dp"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/peek_card_meta"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:textSize="12sp"
-                android:textColor="#B3FFFFFF" />
-
-            <TextView
-                android:id="@+id/peek_card_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:textColor="#FFFFFFFF" />
-
-            <TextView
-                android:id="@+id/peek_card_text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="1dp"
-                android:maxLines="2"
-                android:ellipsize="end"
-                android:textSize="13sp"
-                android:textColor="#CCFFFFFF" />
-        </LinearLayout>
-
-        <ImageView
-            android:id="@+id/peek_card_dismiss"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:padding="7dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_peek_dismiss"
-            android:clickable="true"
-            android:focusable="true"
-            android:contentDescription="@string/accessibility_clear_all" />
-    </LinearLayout>
-
-    <!-- Horizontal bubble icon strip (monochrome, Monet accent when selected) -->
+    <!-- Horizontal bubble icon strip (monochrome, Monet accent when selected).
+         The selected app's native ExpandableNotificationRow is anchored directly above it. -->
     <HorizontalScrollView
         android:id="@+id/peek_pills_scroll"
         android:layout_width="wrap_content"

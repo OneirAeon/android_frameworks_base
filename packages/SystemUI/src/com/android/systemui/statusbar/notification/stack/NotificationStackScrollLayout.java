@@ -104,6 +104,7 @@ import com.android.systemui.statusbar.notification.FakeShadowView;
 import com.android.systemui.statusbar.notification.LaunchAnimationParameters;
 import com.android.systemui.statusbar.notification.NotificationTransitionAnimatorController;
 import com.android.systemui.statusbar.notification.NotificationUtils;
+import com.android.systemui.statusbar.notification.SourceType;
 import com.android.systemui.statusbar.notification.collection.NotificationEntry;
 import com.android.systemui.statusbar.notification.collection.render.GroupExpansionManager;
 import com.android.systemui.statusbar.notification.collection.render.GroupMembershipManager;
@@ -281,7 +282,12 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
     private boolean mExpandingNotification;
     private boolean mExpandedInThisMotion;
     private boolean mShouldShowShelfOnly;
+    private static final SourceType PEEK_DISPLAY_ROUNDNESS = SourceType.from("PeekDisplay");
     private boolean mPeekHideRows;
+    @Nullable private String mPeekSelectedPkg;
+    @Nullable private String mPeekSelectedKey;
+    @Nullable private ExpandableNotificationRow mPeekTargetRow;
+    private int mPeekAnchorBottomPx;
     protected boolean mScrollingEnabled;
     private boolean mIsCurrentUserSetup;
     protected FooterView mFooterView;
@@ -1380,6 +1386,7 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
                 ? 0
                 : mScroller.getCurrVelocity());
         mStackScrollAlgorithm.resetViewStates(mAmbientState, getSpeedBumpIndex());
+        applyPeekDisplayViewStates();
         if (!isCurrentlyAnimating() && !mNeedsAnimation) {
             applyCurrentState();
         } else {
@@ -6073,7 +6080,8 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
-        if (mShouldUseRoundedRectClipping && !mLaunchingNotification) {
+        if (mShouldUseRoundedRectClipping && !mLaunchingNotification
+                && !(mPeekHideRows && mPeekTargetRow != null)) {
             // When launching notifications, we're clipping the children individually instead of in
             // dispatchDraw
             // Let's clip rounded.
@@ -6083,12 +6091,116 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
     }
 
     public void setPeekHideRows(boolean hide) {
-        if (mPeekHideRows == hide) return;
-        mPeekHideRows = hide;
+        setPeekDisplayState(hide, null, null, 0);
+    }
+
+    public void setPeekDisplayState(boolean hideRows, @Nullable String selectedPkg,
+            @Nullable String selectedKey, int anchorBottomPx) {
+        final String normPkg = hideRows ? selectedPkg : null;
+        final String normKey = hideRows ? selectedKey : null;
+        final boolean pkgChanged = !java.util.Objects.equals(mPeekSelectedPkg, normPkg);
+        final boolean keyChanged = !java.util.Objects.equals(mPeekSelectedKey, normKey);
+        if (mPeekHideRows == hideRows && !pkgChanged && !keyChanged
+                && mPeekAnchorBottomPx == anchorBottomPx) {
+            return;
+        }
+        if (!hideRows || pkgChanged || keyChanged) {
+            resetPeekTargetRowRoundness();
+            mPeekTargetRow = null;
+        }
+        mPeekHideRows = hideRows;
+        mPeekSelectedPkg = normPkg;
+        mPeekSelectedKey = normKey;
+        mPeekAnchorBottomPx = anchorBottomPx;
+        requestChildrenUpdate();
         invalidate();
     }
 
+    private void resetPeekTargetRowRoundness() {
+        if (mPeekTargetRow != null) {
+            mPeekTargetRow.requestRoundnessReset(PEEK_DISPLAY_ROUNDNESS);
+        }
+    }
+
+    @Nullable
+    private ExpandableNotificationRow resolvePeekTargetRow() {
+        if (!mPeekHideRows || mPeekSelectedPkg == null) {
+            return null;
+        }
+        final int count = getChildCount();
+        // First pass: exact notification key match (promoting grouped child to its summary row).
+        if (mPeekSelectedKey != null) {
+            for (int i = 0; i < count; i++) {
+                View child = getChildAt(i);
+                if (!(child instanceof ExpandableNotificationRow row)) continue;
+                NotificationEntry entry = row.getEntry();
+                if (entry == null || entry.isRowRemoved()) continue;
+                if (mPeekSelectedKey.equals(entry.getKey())) {
+                    ExpandableNotificationRow parent = row.isChildInGroup()
+                            ? row.getNotificationParent() : null;
+                    return parent != null ? parent : row;
+                }
+            }
+        }
+        // Fallback pass: newest top-level row for the selected package (handles group summaries).
+        ExpandableNotificationRow best = null;
+        long bestPostTime = Long.MIN_VALUE;
+        for (int i = 0; i < count; i++) {
+            View child = getChildAt(i);
+            if (!(child instanceof ExpandableNotificationRow row)) continue;
+            if (row.isChildInGroup()) continue;
+            NotificationEntry entry = row.getEntry();
+            if (entry == null || entry.isRowRemoved() || entry.getSbn() == null) continue;
+            if (!mPeekSelectedPkg.equals(entry.getSbn().getPackageName())) continue;
+            long postTime = entry.getSbn().getPostTime();
+            if (best == null || postTime >= bestPostTime) {
+                best = row;
+                bestPostTime = postTime;
+            }
+        }
+        return best;
+    }
+
+    private void applyPeekDisplayViewStates() {
+        if (!mPeekHideRows) {
+            if (mPeekTargetRow != null) {
+                resetPeekTargetRowRoundness();
+                mPeekTargetRow = null;
+            }
+            return;
+        }
+        ExpandableNotificationRow target = resolvePeekTargetRow();
+        if (target != mPeekTargetRow) {
+            resetPeekTargetRowRoundness();
+            mPeekTargetRow = target;
+        }
+        if (target == null) {
+            return;
+        }
+        ExpandableViewState vs = target.getViewState();
+        int rowHeight = vs.height > 0 ? vs.height : target.getIntrinsicHeight();
+        if (rowHeight <= 0) {
+            rowHeight = target.getActualHeight();
+        }
+        int fallbackBottom = getHeight() - Math.round(
+                214f * getResources().getDisplayMetrics().density);
+        int anchorBottom = mPeekAnchorBottomPx > 0 ? mPeekAnchorBottomPx : fallbackBottom;
+        int minTop = Math.max(0, mTopPadding);
+        int targetTop = Math.max(minTop, anchorBottom - rowHeight);
+        int clipBottom = Math.max(0, (targetTop + rowHeight) - anchorBottom);
+        vs.hidden = false;
+        vs.setAlpha(1f);
+        vs.clipTopAmount = 0;
+        vs.clipBottomAmount = clipBottom;
+        vs.setYTranslation(targetTop);
+        vs.location = ExpandableViewState.LOCATION_MAIN_AREA;
+        target.requestRoundness(1f, 1f, PEEK_DISPLAY_ROUNDNESS);
+    }
+
     private boolean shouldHideChildForPeek(View child) {
+        if (mPeekTargetRow != null && child == mPeekTargetRow) {
+            return false;
+        }
         return child instanceof ExpandableNotificationRow
                 || child instanceof NotificationShelf
                 || child instanceof SectionHeaderView

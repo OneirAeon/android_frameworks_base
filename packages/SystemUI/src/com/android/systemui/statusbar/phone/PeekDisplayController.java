@@ -16,8 +16,6 @@
 
 package com.android.systemui.statusbar.phone;
 
-import android.app.Notification;
-import android.app.PendingIntent;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
@@ -26,19 +24,14 @@ import android.content.res.ColorStateList;
 import android.database.ContentObserver;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.UserHandle;
 import android.provider.Settings;
-import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
-import android.text.format.DateUtils;
-import android.view.MotionEvent;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import com.android.systemui.plugins.ActivityStarter;
 import com.android.systemui.res.R;
@@ -53,18 +46,19 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Motorola MyUI-style Peek Display (Lockscreen Notification Bubbles) controller (MVP).
+ * Motorola MyUI-style Peek Display (Lockscreen Notification Bubbles) controller.
  *
- * When enabled on the lockscreen, groups active notifications into monochrome pill icons
- * beneath the large clock. Tapping a pill highlights it with the Monet accent color,
- * shrinks the keyguard clock to SMALL, and expands a single notification preview card.
+ * Groups active lockscreen notifications into compact monochrome pill icons beneath the clock.
+ * While collapsed, all native notification rows stay hidden in NotificationStackScrollLayout.
+ * Tapping a pill highlights it with the Monet accent color, shrinks the keyguard clock to SMALL,
+ * and reveals the app's real native Android ExpandableNotificationRow anchored right above the
+ * pill strip (with native chevron expand, inline reply, actions, and swipe-to-dismiss).
  *
  * Zero overhead when disabled: collection listener is only registered while enabled.
  */
 public class PeekDisplayController {
 
     private static final int MAX_BUBBLES = 6;
-    private static final long ANIM_DURATION_MS = 180L;
     private static final int COLOR_ACTIVE_ICON = 0xFF111318;
     private static final int COLOR_INACTIVE_ICON = 0xF2FFFFFF;
 
@@ -74,15 +68,8 @@ public class PeekDisplayController {
 
     private final Context mContext;
     private final View mContainer;
-    private final View mPreviewCard;
-    private final ImageView mCardIcon;
-    private final TextView mCardMeta;
-    private final TextView mCardTitle;
-    private final TextView mCardText;
-    private final View mCardDismiss;
     private final LinearLayout mPillsRow;
     private final NotificationStackScrollLayoutController mNsslController;
-    private final ActivityStarter mActivityStarter;
     private final Host mHost;
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
 
@@ -95,12 +82,9 @@ public class PeekDisplayController {
     private boolean mDozing = false;
     private boolean mQsExpanded = false;
     private boolean mPanelVisible = false;
-    private boolean mAllowPrivateContent = true;
 
     private String mSelectedPkg = null;
     private NotificationEntry mSelectedEntry = null;
-    private float mCardDownX = 0f;
-    private boolean mCardDragging = false;
 
     private final ContentObserver mSettingsObserver = new ContentObserver(mMainHandler) {
         @Override
@@ -126,6 +110,13 @@ public class PeekDisplayController {
         }
     };
 
+    private final View.OnLayoutChangeListener mContainerLayoutListener =
+            (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (mSelectedPkg != null && isPeekActiveOnKeyguard() && top != oldTop) {
+                    pushFilterToNssl();
+                }
+            };
+
     private final Runnable mRefreshRunnable = this::refresh;
 
     public PeekDisplayController(
@@ -137,31 +128,16 @@ public class PeekDisplayController {
         mContext = context;
         mContainer = container;
         mNsslController = nsslController;
-        mActivityStarter = activityStarter;
         mHost = host;
 
-        mPreviewCard = container != null ? container.findViewById(R.id.peek_preview_card) : null;
-        mCardIcon = container != null ? container.findViewById(R.id.peek_card_icon) : null;
-        mCardMeta = container != null ? container.findViewById(R.id.peek_card_meta) : null;
-        mCardTitle = container != null ? container.findViewById(R.id.peek_card_title) : null;
-        mCardText = container != null ? container.findViewById(R.id.peek_card_text) : null;
-        mCardDismiss = container != null ? container.findViewById(R.id.peek_card_dismiss) : null;
         mPillsRow = container != null ? container.findViewById(R.id.peek_pills_row) : null;
-
-        if (mPreviewCard != null) {
-            mPreviewCard.setOnClickListener(v -> onCardClicked());
-            mPreviewCard.setOnTouchListener(this::onCardTouch);
-        }
-        if (mCardDismiss != null) {
-            mCardDismiss.setOnClickListener(v -> dismissSelectedEntry());
+        if (mContainer != null) {
+            mContainer.addOnLayoutChangeListener(mContainerLayoutListener);
         }
 
         ContentResolver resolver = mContext.getContentResolver();
         resolver.registerContentObserver(
                 Settings.System.getUriFor(Settings.System.LOCKSCREEN_PEEK_DISPLAY),
-                false, mSettingsObserver, UserHandle.USER_ALL);
-        resolver.registerContentObserver(
-                Settings.Secure.getUriFor(Settings.Secure.LOCK_SCREEN_ALLOW_PRIVATE_NOTIFICATIONS),
                 false, mSettingsObserver, UserHandle.USER_ALL);
         reloadSettings();
     }
@@ -170,9 +146,6 @@ public class PeekDisplayController {
         ContentResolver resolver = mContext.getContentResolver();
         boolean newEnabled = Settings.System.getIntForUser(
                 resolver, Settings.System.LOCKSCREEN_PEEK_DISPLAY, 0,
-                UserHandle.USER_CURRENT) == 1;
-        mAllowPrivateContent = Settings.Secure.getIntForUser(
-                resolver, Settings.Secure.LOCK_SCREEN_ALLOW_PRIVATE_NOTIFICATIONS, 1,
                 UserHandle.USER_CURRENT) == 1;
 
         if (mEnabled != newEnabled) {
@@ -209,7 +182,6 @@ public class PeekDisplayController {
         if (!isPeekActiveOnKeyguard() && mSelectedPkg != null) {
             mSelectedPkg = null;
             mSelectedEntry = null;
-            hidePreviewCard(/* animate= */ false);
         }
         if (changed) {
             refresh();
@@ -234,7 +206,7 @@ public class PeekDisplayController {
         }
         mSelectedPkg = null;
         mSelectedEntry = null;
-        hidePreviewCard(/* animate= */ true);
+        pushFilterToNssl();
         rebuildPills();
         if (notifyClock && mHost != null) {
             mHost.onPeekClockStateChanged();
@@ -247,15 +219,37 @@ public class PeekDisplayController {
         mMainHandler.post(mRefreshRunnable);
     }
 
+    private void pushFilterToNssl() {
+        final boolean hasBubbles = isPeekActiveOnKeyguard() && !mGroupedEntries.isEmpty();
+        if (!hasBubbles) {
+            mNsslController.setPeekDisplayState(false, null, null, 0);
+            return;
+        }
+        final String key = mSelectedEntry != null ? mSelectedEntry.getKey() : null;
+        mNsslController.setPeekDisplayState(
+                true, mSelectedPkg, key, computeAnchorBottomPx());
+    }
+
+    private int computeAnchorBottomPx() {
+        if (mContainer == null || mContainer.getHeight() <= 0) {
+            return 0;
+        }
+        int[] containerLoc = new int[2];
+        mContainer.getLocationOnScreen(containerLoc);
+        int nsslTop = mNsslController.getNsslTopOnScreen();
+        int gapPx = Math.round(12f * mContext.getResources().getDisplayMetrics().density);
+        int anchor = containerLoc[1] - nsslTop - gapPx;
+        return Math.max(0, anchor);
+    }
+
     private void refresh() {
         if (mContainer == null || mPillsRow == null) return;
 
         final boolean active = isPeekActiveOnKeyguard();
-
         if (!active) {
-            mNsslController.setPeekHideRows(false);
+            mGroupedEntries.clear();
+            mNsslController.setPeekDisplayState(false, null, null, 0);
             mContainer.setVisibility(View.GONE);
-            hidePreviewCard(/* animate= */ false);
             return;
         }
 
@@ -278,11 +272,10 @@ public class PeekDisplayController {
         }
 
         if (mGroupedEntries.isEmpty()) {
-            mNsslController.setPeekHideRows(false);
             boolean wasExpanded = mSelectedPkg != null;
             mSelectedPkg = null;
             mSelectedEntry = null;
-            hidePreviewCard(/* animate= */ false);
+            mNsslController.setPeekDisplayState(false, null, null, 0);
             mContainer.setVisibility(View.GONE);
             if (wasExpanded && mHost != null) {
                 mHost.onPeekClockStateChanged();
@@ -290,7 +283,6 @@ public class PeekDisplayController {
             return;
         }
 
-        mNsslController.setPeekHideRows(true);
         mContainer.setVisibility(View.VISIBLE);
 
         if (mSelectedPkg != null) {
@@ -298,16 +290,16 @@ public class PeekDisplayController {
             if (group == null || group.isEmpty()) {
                 mSelectedPkg = null;
                 mSelectedEntry = null;
-                hidePreviewCard(/* animate= */ true);
+                pushFilterToNssl();
                 if (mHost != null) {
                     mHost.onPeekClockStateChanged();
                 }
             } else {
                 mSelectedEntry = group.get(0);
-                bindPreviewCard(mSelectedPkg, group, /* animate= */ false);
+                pushFilterToNssl();
             }
         } else {
-            hidePreviewCard(/* animate= */ false);
+            pushFilterToNssl();
         }
 
         rebuildPills();
@@ -359,166 +351,11 @@ public class PeekDisplayController {
         boolean wasExpanded = mSelectedPkg != null;
         mSelectedPkg = pkg;
         mSelectedEntry = group.get(0);
-        bindPreviewCard(pkg, group, /* animate= */ true);
+        pushFilterToNssl();
         rebuildPills();
         if (!wasExpanded && mHost != null) {
             mHost.onPeekClockStateChanged();
         }
-    }
-
-    private void bindPreviewCard(
-            String pkg, List<NotificationEntry> group, boolean animate) {
-        if (mPreviewCard == null || group.isEmpty()) return;
-        NotificationEntry entry = group.get(0);
-        StatusBarNotification sbn = entry.getSbn();
-        Notification notif = sbn.getNotification();
-        Bundle extras = notif.extras;
-
-        if (mCardIcon != null) {
-            mCardIcon.setImageDrawable(loadSmallIcon(entry));
-        }
-
-        CharSequence relTime = DateUtils.getRelativeTimeSpanString(
-                sbn.getPostTime(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
-                DateUtils.FORMAT_ABBREV_RELATIVE);
-        if (mCardMeta != null) {
-            mCardMeta.setText(loadAppName(pkg) + " · " + relTime);
-        }
-
-        boolean sensitive = !mAllowPrivateContent
-                || notif.visibility == Notification.VISIBILITY_PRIVATE
-                || notif.visibility == Notification.VISIBILITY_SECRET;
-
-        if (sensitive) {
-            int count = group.size();
-            if (mCardTitle != null) {
-                mCardTitle.setText(count > 1
-                        ? count + " new notifications"
-                        : "New notification");
-            }
-            if (mCardText != null) {
-                mCardText.setVisibility(View.GONE);
-            }
-        } else {
-            CharSequence title = extras != null
-                    ? extras.getCharSequence(Notification.EXTRA_TITLE) : null;
-            CharSequence text = extras != null
-                    ? extras.getCharSequence(Notification.EXTRA_TEXT) : null;
-            if (TextUtils.isEmpty(title)) {
-                title = loadAppName(pkg);
-            }
-            if (mCardTitle != null) {
-                mCardTitle.setText(title);
-            }
-            if (mCardText != null) {
-                if (!TextUtils.isEmpty(text)) {
-                    mCardText.setText(text);
-                    mCardText.setVisibility(View.VISIBLE);
-                } else if (group.size() > 1) {
-                    mCardText.setText(group.size() + " notifications");
-                    mCardText.setVisibility(View.VISIBLE);
-                } else {
-                    mCardText.setVisibility(View.GONE);
-                }
-            }
-        }
-
-        mPreviewCard.animate().cancel();
-        mPreviewCard.setTranslationX(0f);
-        if (animate || mPreviewCard.getVisibility() != View.VISIBLE) {
-            mPreviewCard.setVisibility(View.VISIBLE);
-            mPreviewCard.setAlpha(0f);
-            mPreviewCard.setScaleX(0.94f);
-            mPreviewCard.setScaleY(0.94f);
-            mPreviewCard.animate()
-                    .alpha(1f)
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(ANIM_DURATION_MS)
-                    .withEndAction(null)
-                    .start();
-        } else {
-            mPreviewCard.setAlpha(1f);
-            mPreviewCard.setScaleX(1f);
-            mPreviewCard.setScaleY(1f);
-        }
-    }
-
-    private void hidePreviewCard(boolean animate) {
-        if (mPreviewCard == null) return;
-        mPreviewCard.animate().cancel();
-        mPreviewCard.setTranslationX(0f);
-        if (!animate || mPreviewCard.getVisibility() != View.VISIBLE) {
-            mPreviewCard.setVisibility(View.GONE);
-            mPreviewCard.setAlpha(1f);
-            mPreviewCard.setScaleX(1f);
-            mPreviewCard.setScaleY(1f);
-            return;
-        }
-        mPreviewCard.animate()
-                .alpha(0f)
-                .scaleX(0.94f)
-                .scaleY(0.94f)
-                .setDuration(ANIM_DURATION_MS)
-                .withEndAction(() -> {
-                    if (mSelectedPkg != null) return;
-                    mPreviewCard.setVisibility(View.GONE);
-                    mPreviewCard.setAlpha(1f);
-                    mPreviewCard.setScaleX(1f);
-                    mPreviewCard.setScaleY(1f);
-                })
-                .start();
-    }
-
-    private void onCardClicked() {
-        NotificationEntry entry = mSelectedEntry;
-        collapse(/* notifyClock= */ true);
-        if (entry == null) return;
-        PendingIntent intent = entry.getSbn().getNotification().contentIntent;
-        if (intent != null && mActivityStarter != null) {
-            mActivityStarter.postStartActivityDismissingKeyguard(intent);
-        }
-    }
-
-    private boolean onCardTouch(View v, MotionEvent ev) {
-        float dismissThreshold = 72f * mContext.getResources().getDisplayMetrics().density;
-        switch (ev.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                mCardDownX = ev.getRawX();
-                mCardDragging = false;
-                return false;
-            case MotionEvent.ACTION_MOVE:
-                float dx = ev.getRawX() - mCardDownX;
-                if (Math.abs(dx) > 18f) {
-                    mCardDragging = true;
-                    v.setTranslationX(dx);
-                    v.setAlpha(Math.max(0.25f, 1f - Math.abs(dx) / (dismissThreshold * 2.2f)));
-                    return true;
-                }
-                return false;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                if (mCardDragging) {
-                    float totalDx = ev.getRawX() - mCardDownX;
-                    mCardDragging = false;
-                    if (Math.abs(totalDx) > dismissThreshold) {
-                        dismissSelectedEntry();
-                    } else {
-                        v.animate().translationX(0f).alpha(1f).setDuration(150).start();
-                    }
-                    return true;
-                }
-                return false;
-            default:
-                return false;
-        }
-    }
-
-    private void dismissSelectedEntry() {
-        NotificationEntry entry = mSelectedEntry;
-        if (entry == null) return;
-        mNsslController.dismissPeekNotification(entry);
-        scheduleRefresh();
     }
 
     private Drawable loadSmallIcon(NotificationEntry entry) {
@@ -546,6 +383,9 @@ public class PeekDisplayController {
 
     public void destroy() {
         mMainHandler.removeCallbacks(mRefreshRunnable);
+        if (mContainer != null) {
+            mContainer.removeOnLayoutChangeListener(mContainerLayoutListener);
+        }
         if (mListenerRegistered) {
             mNsslController.removePeekCollectionListener(mCollectionListener);
             mListenerRegistered = false;
@@ -554,6 +394,6 @@ public class PeekDisplayController {
             mContext.getContentResolver().unregisterContentObserver(mSettingsObserver);
         } catch (Throwable ignored) {
         }
-        mNsslController.setPeekHideRows(false);
+        mNsslController.setPeekDisplayState(false, null, null, 0);
     }
 }
