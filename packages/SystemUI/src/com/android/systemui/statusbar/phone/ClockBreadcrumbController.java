@@ -268,7 +268,9 @@ public class ClockBreadcrumbController {
             ResolveInfo defaultHome = pm.resolveActivity(
                     homeIntent, PackageManager.MATCH_DEFAULT_ONLY);
             if (defaultHome != null && defaultHome.activityInfo != null
-                    && defaultHome.activityInfo.packageName != null) {
+                    && defaultHome.activityInfo.packageName != null
+                    && !isFallbackHomeActivity(defaultHome.activityInfo.name)
+                    && !"com.android.settings".equals(defaultHome.activityInfo.packageName)) {
                 mHomePackages.add(defaultHome.activityInfo.packageName);
             }
             List<ResolveInfo> resolvers = pm.queryIntentActivities(
@@ -276,7 +278,9 @@ public class ClockBreadcrumbController {
             if (resolvers != null) {
                 for (ResolveInfo ri : resolvers) {
                     if (ri != null && ri.activityInfo != null
-                            && ri.activityInfo.packageName != null) {
+                            && ri.activityInfo.packageName != null
+                            && !isFallbackHomeActivity(ri.activityInfo.name)
+                            && !"com.android.settings".equals(ri.activityInfo.packageName)) {
                         mHomePackages.add(ri.activityInfo.packageName);
                     }
                 }
@@ -284,6 +288,10 @@ public class ClockBreadcrumbController {
         } catch (Throwable t) {
             Log.w(TAG, "Failed to resolve home launcher packages", t);
         }
+    }
+
+    private boolean isFallbackHomeActivity(String className) {
+        return className != null && className.endsWith(".FallbackHome");
     }
 
     private boolean isHomePackage(String pkg) {
@@ -338,6 +346,7 @@ public class ClockBreadcrumbController {
             }
             String pkg = candidate.topActivity.getPackageName();
             if (pkg == null || IGNORED_PACKAGES.contains(pkg)) continue;
+            if (isFallbackHomeActivity(candidate.topActivity.getClassName())) continue;
             topTask = candidate;
             topPkg = pkg;
             break;
