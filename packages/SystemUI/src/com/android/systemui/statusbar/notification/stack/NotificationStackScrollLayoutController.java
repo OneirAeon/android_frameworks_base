@@ -2194,16 +2194,26 @@ public class NotificationStackScrollLayoutController implements Dumpable {
     public List<NotificationEntry> getPeekVisibleEntries() {
         List<NotificationEntry> result = new ArrayList<>();
         if (mNotifPipeline == null) return result;
+        if (mLockscreenUserManager != null
+                && !mLockscreenUserManager.shouldShowLockscreenNotifications()) {
+            return result;
+        }
         for (NotificationEntry entry : mNotifPipeline.getAllNotifs()) {
-            if (entry == null || entry.getSbn() == null) continue;
+            if (entry == null || entry.isRowRemoved() || entry.getSbn() == null) continue;
+            if (mLockscreenUserManager != null
+                    && !mLockscreenUserManager.isCurrentProfile(entry.getSbn().getUserId())) {
+                continue;
+            }
             Notification n = entry.getSbn().getNotification();
             if (n == null) continue;
+            if (n.visibility == Notification.VISIBILITY_SECRET) continue;
             if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
             if (Notification.CATEGORY_TRANSPORT.equals(n.category)) continue;
             if (n.extras != null && n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) {
                 continue;
             }
             if (entry.getSbn().isOngoing() && !entry.getSbn().isClearable()) continue;
+            if (entry.getRanking() != null && entry.getRanking().isAmbient()) continue;
             result.add(entry);
         }
         return result;
@@ -2220,13 +2230,8 @@ public class NotificationStackScrollLayoutController implements Dumpable {
     public void setPeekHideRows(boolean hide) {
         if (!hide && !mPeekHideRows) return;
         mPeekHideRows = hide;
-        final int count = mView.getChildCount();
-        for (int i = 0; i < count; i++) {
-            View child = mView.getChildAt(i);
-            if (child instanceof ExpandableNotificationRow) {
-                child.setAlpha(hide ? 0f : 1f);
-                child.setVisibility(hide ? View.INVISIBLE : View.VISIBLE);
-            }
+        if (mView != null) {
+            mView.setPeekHideRows(hide);
         }
     }
 

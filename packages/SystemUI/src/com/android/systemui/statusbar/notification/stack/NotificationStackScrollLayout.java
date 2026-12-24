@@ -281,6 +281,7 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
     private boolean mExpandingNotification;
     private boolean mExpandedInThisMotion;
     private boolean mShouldShowShelfOnly;
+    private boolean mPeekHideRows;
     protected boolean mScrollingEnabled;
     private boolean mIsCurrentUserSetup;
     protected FooterView mFooterView;
@@ -861,13 +862,15 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
 
     protected void onDraw(Canvas canvas) {
         onJustBeforeDraw();
-        if (mShouldDrawNotificationBackground
-                && (mSections[0].getCurrentBounds().top
-                < mSections[mSections.length - 1].getCurrentBounds().bottom
-                || mAmbientState.isDozing())) {
-            drawBackground(canvas);
-        } else if (mInHeadsUpPinnedMode || mHeadsUpAnimatingAway) {
-            drawHeadsUpBackground(canvas);
+        if (!mPeekHideRows) {
+            if (mShouldDrawNotificationBackground
+                    && (mSections[0].getCurrentBounds().top
+                    < mSections[mSections.length - 1].getCurrentBounds().bottom
+                    || mAmbientState.isDozing())) {
+                drawBackground(canvas);
+            } else if (mInHeadsUpPinnedMode || mHeadsUpAnimatingAway) {
+                drawHeadsUpBackground(canvas);
+            }
         }
 
         if (mDebugLines) {
@@ -1916,7 +1919,8 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
         for (int childIdx = 0; childIdx < count; childIdx++) {
             ExpandableView slidingChild = getChildAtIndex(childIdx);
             if (slidingChild.getVisibility() != VISIBLE
-                    || (ignoreDecors && slidingChild instanceof StackScrollerDecorView)) {
+                    || (ignoreDecors && slidingChild instanceof StackScrollerDecorView)
+                    || (mPeekHideRows && shouldHideChildForPeek(slidingChild))) {
                 continue;
             }
             float childTop = slidingChild.getTranslationY();
@@ -6078,8 +6082,25 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
         super.dispatchDraw(canvas);
     }
 
+    public void setPeekHideRows(boolean hide) {
+        if (mPeekHideRows == hide) return;
+        mPeekHideRows = hide;
+        invalidate();
+    }
+
+    private boolean shouldHideChildForPeek(View child) {
+        return child instanceof ExpandableNotificationRow
+                || child instanceof NotificationShelf
+                || child instanceof SectionHeaderView
+                || child instanceof FooterView
+                || child instanceof EmptyShadeView;
+    }
+
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        if (mPeekHideRows && shouldHideChildForPeek(child)) {
+            return false;
+        }
         if (mShouldUseRoundedRectClipping && mLaunchingNotification) {
             // Let's clip children individually during notification launch
             canvas.save();

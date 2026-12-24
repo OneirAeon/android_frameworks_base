@@ -251,9 +251,9 @@ public class PeekDisplayController {
         if (mContainer == null || mPillsRow == null) return;
 
         final boolean active = isPeekActiveOnKeyguard();
-        mNsslController.setPeekHideRows(active);
 
         if (!active) {
+            mNsslController.setPeekHideRows(false);
             mContainer.setVisibility(View.GONE);
             hidePreviewCard(/* animate= */ false);
             return;
@@ -278,6 +278,7 @@ public class PeekDisplayController {
         }
 
         if (mGroupedEntries.isEmpty()) {
+            mNsslController.setPeekHideRows(false);
             boolean wasExpanded = mSelectedPkg != null;
             mSelectedPkg = null;
             mSelectedEntry = null;
@@ -289,6 +290,7 @@ public class PeekDisplayController {
             return;
         }
 
+        mNsslController.setPeekHideRows(true);
         mContainer.setVisibility(View.VISIBLE);
 
         if (mSelectedPkg != null) {
@@ -316,9 +318,9 @@ public class PeekDisplayController {
         mPillsRow.removeAllViews();
 
         final float density = mContext.getResources().getDisplayMetrics().density;
-        final int sizePx = Math.round(44 * density);
-        final int gapPx = Math.round(10 * density);
-        final int padPx = Math.round(11 * density);
+        final int sizePx = Math.round(34 * density);
+        final int gapPx = Math.round(8 * density);
+        final int padPx = Math.round(8 * density);
 
         int idx = 0;
         for (Map.Entry<String, List<NotificationEntry>> mapEntry : mGroupedEntries.entrySet()) {

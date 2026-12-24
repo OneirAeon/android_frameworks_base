@@ -822,6 +822,7 @@ public final class NotificationPanelViewController implements ShadeSurface, Dump
             @Override
             public void onKeyguardFadingAwayChanged() {
                 updateExpandedHeightToMaxHeight();
+                updatePeekDisplayState();
             }
         });
         mAmbientState = ambientState;
@@ -4385,6 +4386,7 @@ public final class NotificationPanelViewController implements ShadeSurface, Dump
 
     void onQsExpansionChanged(boolean expanded) {
         updateExpandedHeightToMaxHeight();
+        updatePeekDisplayState();
         setStatusAccessibilityImportance(expanded
                 ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
