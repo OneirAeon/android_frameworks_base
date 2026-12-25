@@ -105,15 +105,16 @@ class StackedMobileIconDrawable(context: Context) : Drawable() {
         val numberOfBars = currentNumberOfBars()
         val fiveBars = numberOfBars == 5
         val logicalWidth = if (fiveBars) ICON_WIDTH_FIVE_BARS else ICON_WIDTH_FOUR_BARS
+        val totalLogicalWidth = logicalWidth + START_PADDING
         val horizontalPadding =
             if (fiveBars) HORIZONTAL_PADDING_FIVE_BARS else HORIZONTAL_PADDING_FOUR_BARS
         val baseBarHeight =
             if (fiveBars) BAR_BASE_HEIGHT_FIVE_BARS else BAR_BASE_HEIGHT_FOUR_BARS
 
-        val scale = min(b.width() / logicalWidth, b.height() / VIEWPORT_HEIGHT)
+        val scale = min(b.width() / totalLogicalWidth, b.height() / VIEWPORT_HEIGHT)
         if (scale <= 0f) return
 
-        val dx = b.left + (b.width() - logicalWidth * scale) / 2f
+        val dx = b.left + (b.width() - totalLogicalWidth * scale) / 2f
         val dy = b.top + (b.height() - ICON_HEIGHT * scale) / 2f
 
         val baseAlpha = (Color.alpha(tintColor) * drawableAlpha) / 255
@@ -137,7 +138,7 @@ class StackedMobileIconDrawable(context: Context) : Drawable() {
         canvas.scale(scale, scale)
 
         if (layoutDirection == View.LAYOUT_DIRECTION_RTL) {
-            canvas.scale(-1f, 1f, logicalWidth / 2f, ICON_HEIGHT / 2f)
+            canvas.scale(-1f, 1f, totalLogicalWidth / 2f, ICON_HEIGHT / 2f)
         }
 
         val totalPaddingWidth = horizontalPadding * (numberOfBars - 1)
@@ -145,7 +146,7 @@ class StackedMobileIconDrawable(context: Context) : Drawable() {
         val cornerRadius = barWidth / 2f
         val dotY = ICON_HEIGHT - SECONDARY_BAR_HEIGHT
 
-        var xOffset = 0f
+        var xOffset = START_PADDING
         for (bar in 1..numberOfBars) {
             // Bottom dots representing secondary SIM
             if (bar <= secondaryNumberOfLevels) {
@@ -167,7 +168,7 @@ class StackedMobileIconDrawable(context: Context) : Drawable() {
         }
 
         if (primaryShowExclamation) {
-            drawExclamationCutout(canvas, logicalWidth, activeColor)
+            drawExclamationCutout(canvas, totalLogicalWidth, activeColor)
         }
 
         canvas.restoreToCount(saveCount)
@@ -249,7 +250,7 @@ class StackedMobileIconDrawable(context: Context) : Drawable() {
     override fun getIntrinsicWidth(): Int {
         val logicalWidth =
             if (currentNumberOfBars() == 5) ICON_WIDTH_FIVE_BARS else ICON_WIDTH_FOUR_BARS
-        return (logicalWidth * currentScaledDensity()).roundToInt().coerceAtLeast(1)
+        return ((logicalWidth + START_PADDING) * currentScaledDensity()).roundToInt().coerceAtLeast(1)
     }
 
     private fun currentNumberOfBars(): Int {
@@ -289,6 +290,7 @@ class StackedMobileIconDrawable(context: Context) : Drawable() {
         private const val EXCLAMATION_HORIZONTAL_OFFSET = 1f
 
         // Bar-count dependent dimensions
+        private const val START_PADDING = 1.5f
         private const val ICON_WIDTH_FIVE_BARS = 18.5f
         private const val ICON_WIDTH_FOUR_BARS = 16f
         private const val HORIZONTAL_PADDING_FIVE_BARS = 1.5f

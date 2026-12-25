@@ -347,10 +347,18 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable,
     public static NetworkTraffic fromContext(Context context, String slot) {
         NetworkTraffic v = new NetworkTraffic(context);
         v.setSlot(slot);
-        final int endPad = Math.round(2f * context.getResources().getDisplayMetrics().density);
-        v.setPaddingRelative(0, 0, endPad, 0);
+        v.updateEndPadding();
         v.setVisibleState(STATE_ICON);
         return v;
+    }
+
+    private void updateEndPadding() {
+        final int endPad = mHideArrows
+                ? Math.round(2f * getResources().getDisplayMetrics().density)
+                : 0;
+        if (getPaddingEnd() != endPad) {
+            setPaddingRelative(0, 0, endPad, 0);
+        }
     }
 
     public void setSlot(String slot) {
@@ -601,6 +609,7 @@ public class NetworkTraffic extends TextView implements TunerService.Tunable,
                 } else {
                     setGravity(Gravity.CENTER);
                 }
+                updateEndPadding();
                 setTrafficDrawable();
                 break;
             default:
