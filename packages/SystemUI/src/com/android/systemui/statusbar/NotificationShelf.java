@@ -416,7 +416,8 @@ public class NotificationShelf extends ActivatableNotificationView {
 
         for (int i = 0; i < getHostLayoutChildCount(); i++) {
             ExpandableView child = getHostLayoutChildAt(i);
-            if (!child.needsClippingToShelf() || child.getVisibility() == GONE) {
+            if (!child.needsClippingToShelf() || child.getVisibility() == GONE
+                    || mHostLayout.isPeekTargetRow(child)) {
                 continue;
             }
             float notificationClipEnd;
@@ -520,7 +521,8 @@ public class NotificationShelf extends ActivatableNotificationView {
         for (int i = 0; i < getHostLayoutChildCount(); i++) {
             View child = getHostLayoutChildAt(i);
             if (!(child instanceof ExpandableNotificationRow)
-                    || child.getVisibility() == GONE) {
+                    || child.getVisibility() == GONE
+                    || mHostLayout.isPeekTargetRow(child)) {
                 continue;
             }
             ExpandableNotificationRow row = (ExpandableNotificationRow) child;

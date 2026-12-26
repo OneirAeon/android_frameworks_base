@@ -6122,23 +6122,40 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
         }
     }
 
+    public boolean isPeekTargetRow(View child) {
+        return mPeekHideRows && mPeekTargetRow != null && child == mPeekTargetRow;
+    }
+
     @Nullable
     private ExpandableNotificationRow resolvePeekTargetRow() {
         if (!mPeekHideRows || mPeekSelectedPkg == null) {
             return null;
         }
         final int count = getChildCount();
-        // First pass: exact notification key match (promoting grouped child to its summary row).
+        // First pass: exact notification key match (including attached group children,
+        // promoting grouped child to its summary row).
         if (mPeekSelectedKey != null) {
             for (int i = 0; i < count; i++) {
                 View child = getChildAt(i);
                 if (!(child instanceof ExpandableNotificationRow row)) continue;
                 NotificationEntry entry = row.getEntry();
-                if (entry == null || entry.isRowRemoved()) continue;
-                if (mPeekSelectedKey.equals(entry.getKey())) {
+                if (entry != null && !entry.isRowRemoved()
+                        && mPeekSelectedKey.equals(entry.getKey())) {
                     ExpandableNotificationRow parent = row.isChildInGroup()
                             ? row.getNotificationParent() : null;
                     return parent != null ? parent : row;
+                }
+                if (row.isSummaryWithChildren()) {
+                    List<ExpandableNotificationRow> attached = row.getAttachedChildren();
+                    if (attached != null) {
+                        for (ExpandableNotificationRow childRow : attached) {
+                            NotificationEntry childEntry = childRow.getEntry();
+                            if (childEntry != null && !childEntry.isRowRemoved()
+                                    && mPeekSelectedKey.equals(childEntry.getKey())) {
+                                return row;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -6185,10 +6202,14 @@ public class NotificationStackScrollLayout extends ViewGroup implements Dumpable
         int fallbackBottom = getHeight() - Math.round(
                 214f * getResources().getDisplayMetrics().density);
         int anchorBottom = mPeekAnchorBottomPx > 0 ? mPeekAnchorBottomPx : fallbackBottom;
-        int minTop = Math.max(0, mTopPadding);
+        // Do not clamp to mTopPadding: while transitioning from the LARGE keyguard clock,
+        // mTopPadding can exceed the screen height and push/clip the anchored Peek row off-screen.
+        int minTop = Math.max(0, mStatusBarHeight);
         int targetTop = Math.max(minTop, anchorBottom - rowHeight);
         int clipBottom = Math.max(0, (targetTop + rowHeight) - anchorBottom);
+        vs.gone = false;
         vs.hidden = false;
+        vs.inShelf = false;
         vs.setAlpha(1f);
         vs.clipTopAmount = 0;
         vs.clipBottomAmount = clipBottom;
